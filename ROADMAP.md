@@ -26,7 +26,7 @@ MinIO   + HA     TLS      sécurisées planifiée testée  sion     stable   ava
 | v0.6 | **Preuve** | Restauration et test automatisé | 🔴 | ✅ |
 | v0.7 | **Vigie** | Supervision Prometheus / Grafana / alertes | 🟠 | ✅ |
 | v0.8 | **Qualité** | Tests, CI, documentation d'API | 🟠 | ✅ |
-| v1.0 | **Stable** | Première version complète et publique | 🔴 | ✅ |
+| v1.0 | **Stable** | Première version complète et publique | 🔴 | 🚧 |
 | v1.1 | **Forteresse** | Sécurité avancée (Object Lock, chiffrement, audit) | 🟢 | 🚧 |
 | v1.2 | **Miroir** | Réplication et sauvegarde hors site | 🟢 | 🚧 |
 | v1.3 | **Portail** | Service applicatif FastAPI + interface | 🟢 | ⏳ |
@@ -220,6 +220,12 @@ MinIO   + HA     TLS      sécurisées planifiée testée  sion     stable   ava
 - Démonstration complète (live + vidéo de secours)
 
 **Critère de validation :** un tiers déploie le projet en moins de 15 minutes à partir du README.
+
+**Jalon rouvert.** Trois éléments restent à valider :
+
+- Tag Git `v1.0.0` pointant vers un commit précis de `manus`.
+- Release GitHub `v1.0.0` avec les notes du changelog.
+- Déploiement sur un environnement vierge en moins de 15 minutes par une personne extérieure à l'équipe, en suivant uniquement le README.
 
 ---
 
