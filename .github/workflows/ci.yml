@@ -30,6 +30,7 @@ jobs:
         run: |
           docker run --rm -i hadolint/hadolint:2.12.0 < backup/Dockerfile
           docker run --rm -i hadolint/hadolint:2.12.0 < monitoring/backup-exporter/Dockerfile
+          docker run --rm -i hadolint/hadolint:2.12.0 < audit/Dockerfile
 
       - name: Compose config
         run: |

@@ -1,0 +1,101 @@
+name: v1.1 forensic audit
+
+on:
+  push:
+    branches: [manus]
+  pull_request:
+    branches: [manus]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install MinIO client
+        run: |
+          MC_URL="$(curl --fail --silent --show-error \
+            https://api.github.com/repos/minio/mc/releases/latest \
+            | jq -r '.assets[] | select(.name | test("mc\\.linux-amd64\\.RELEASE[^.]*.*$")) | .browser_download_url' \
+            | head -n 1)"
+          test -n "$MC_URL"
+          curl --fail --silent --show-error --location "$MC_URL" --output /tmp/mc
+          chmod +x /tmp/mc
+          sudo mv /tmp/mc /usr/local/bin/mc
+
+      - name: Prepare test environment
+        run: |
+          cat > .env <<'EOF'
+          MINIO_ROOT_USER=minvault-admin
+          MINIO_ROOT_PASSWORD=minvault-root-password-123
+          BACKUP_MINIO_ROOT_USER=backup-admin
+          BACKUP_MINIO_ROOT_PASSWORD=backup-root-password-123
+          RESTIC_PASSWORD=restic-password-123
+          BACKUP_AGENT_SECRET=backup-agent-password-123
+          APP_DOCS_SECRET=app-docs-password-123
+          APP_MEDIA_SECRET=app-media-password-123
+          APP_LOGS_SECRET=app-logs-password-123
+          AUDITOR_SECRET=auditor-password-123
+          NGINX_HTTP_PORT=8080
+          NGINX_HTTPS_PORT=8443
+          EOF
+          echo "MINIO_KMS_SECRET_KEY=minvault-sse:$(openssl rand -base64 32)" >> .env
+          printf '127.0.0.1 s3.localhost console.localhost\n' | sudo tee -a /etc/hosts
+          ./scripts/gen-certs.sh
+
+      - name: Start MinVault
+        run: docker compose up -d minio1 minio2 minio3 minio4 minio-backup nginx
+
+      - name: Wait for HTTPS gateway
+        run: |
+          for attempt in {1..60}; do
+            if curl --insecure --silent --fail https://s3.localhost:8443/minio/health/live >/dev/null; then
+              exit 0
+            fi
+            sleep 5
+          done
+          docker compose ps
+          docker compose logs --tail=100 nginx minio1 minio2 minio3 minio4 minio-backup
+          exit 1
+
+      - name: Provision buckets and users (incl. backup-agent on minio-backup)
+        env:
+          MINIO_ENDPOINT: https://s3.localhost:8443
+          MC_INSECURE: '1'
+        run: |
+          set -a
+          . ./.env
+          set +a
+          ./minio/init.sh
+
+      - name: Provision backup-agent on minio-backup
+        run: |
+          # Configure mc alias for minio-backup using root credentials
+          mc alias set backup "${MINIO_BACKUP_ENDPOINT}" "${BACKUP_MINIO_ROOT_USER}" "${BACKUP_MINIO_ROOT_PASSWORD}" >/dev/null
+          # Create backup-agent user on minio-backup if not already present
+          if ! mc admin user info backup "backup-agent" >/dev/null 2>&1; then
+            mc admin user add backup "backup-agent" "${BACKUP_AGENT_SECRET}" >/dev/null
+            printf 'Utilisateur créé : backup-agent sur minio-backup\n'
+          else
+            printf 'Utilisateur backup-agent présent déjà sur minio-backup\n'
+          fi
+          # Attach required policies to backup-agent
+          mc admin policy attach backup backup-readonly --user "backup-agent" >/dev/null
+          mc admin policy attach backup backup-immutable-write --user "backup-agent" >/dev/null
+          printf 'Policies attachées à backup-agent sur minio-backup\n'
+
+      - name: Run audit logging test
+        run: bash tests/test_audit.sh
+        env:
+          APP_DOCS_SECRET: "${APP_DOCS_SECRET}"
+          BACKUP_AGENT_SECRET: "${BACKUP_AGENT_SECRET}"
+
+      - name: Cleanup
+        if: always()
+        run: docker compose down -v
