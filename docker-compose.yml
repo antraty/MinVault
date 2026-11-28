@@ -9,6 +9,8 @@ x-minio-common: &minio-common
     MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER doit être défini dans .env}
     MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD doit être défini dans .env}
     MINIO_PROMETHEUS_AUTH_TYPE: ${MINIO_PROMETHEUS_AUTH_TYPE:-public}
+    MINIO_AUDIT_WEBHOOK_ENABLE: "on"
+    MINIO_AUDIT_WEBHOOK_ENDPOINT: "http://audit-receiver:9102/audit?source=primary"
     # Chiffrement au repos obligatoire : la pile ne démarre pas sans la clé.
     MINIO_KMS_SECRET_KEY: ${MINIO_KMS_SECRET_KEY:?MINIO_KMS_SECRET_KEY doit être défini dans .env}
   command: server http://minio{1...4}/data --console-address ":9001"
@@ -65,6 +67,8 @@ services:
     environment:
       MINIO_ROOT_USER: ${BACKUP_MINIO_ROOT_USER:?BACKUP_MINIO_ROOT_USER doit être défini dans .env}
       MINIO_ROOT_PASSWORD: ${BACKUP_MINIO_ROOT_PASSWORD:?BACKUP_MINIO_ROOT_PASSWORD doit être défini dans .env}
+      MINIO_AUDIT_WEBHOOK_ENABLE: "on"
+      MINIO_AUDIT_WEBHOOK_ENDPOINT: "http://audit-receiver:9102/audit?source=backup"
       # Même clé maître que le cluster : une seule clé, un seul secret à sauvegarder.
       MINIO_KMS_SECRET_KEY: ${MINIO_KMS_SECRET_KEY:?MINIO_KMS_SECRET_KEY doit être défini dans .env}
     command: server /data --console-address ":9001"
@@ -78,6 +82,17 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+
+  audit-receiver:
+    build:
+      context: ./audit
+    restart: unless-stopped
+    volumes:
+      - audit-journal:/var/log/audit
+    networks:
+      - minvault
     security_opt:
       - no-new-privileges:true
 
@@ -246,6 +261,7 @@ networks:
     driver: bridge
 
 volumes:
+  audit-journal:
   minio1_data:
     name: minvault_minio1_data
   minio2_data:
