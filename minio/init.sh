@@ -39,7 +39,7 @@ validate_sse_key() {
   local encoded="${value#*:}"
   local size
   if ! size="$(printf '%s' "$encoded" | base64 -d 2>/dev/null | wc -c)"; then
-    printf 'Erreur: le secret de MINIO_KMS_SECRET_KEY n’est pas du base64 valide\n' >&2
+    printf "Erreur: le secret de MINIO_KMS_SECRET_KEY n’est pas du base64 valide\n" >&2
     exit 1
   fi
   size="${size//[[:space:]]/}"
@@ -140,7 +140,7 @@ if [[ -z "${MIRROR_ENDPOINT:-}" || "${MIRROR_ENDPOINT}" == "http://minio-backup:
     backup_buckets+=("${MIRROR_BUCKET_PREFIX:-minvault}-${bucket}")
   done
 else
-  printf 'MIRROR_ENDPOINT externe : chiffrement des buckets miroir à la charge de l’opérateur.\n'
+  printf "MIRROR_ENDPOINT externe : chiffrement des buckets miroir à la charge de l’opérateur.\n"
 fi
 for bucket in "${backup_buckets[@]}"; do
   mc_backup mb --ignore-existing "backup/$bucket" >/dev/null

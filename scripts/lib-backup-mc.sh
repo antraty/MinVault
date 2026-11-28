@@ -22,7 +22,7 @@ mc_backup_configure() {
 
 mc_backup() {
   if ! command -v mc >/dev/null 2>&1; then
-    printf 'Erreur: le client mc doit être installé sur l’hôte.\n' >&2
+    printf "Erreur: le client mc doit être installé sur l’hôte.\n" >&2
     return 1
   fi
   local binary
