@@ -32,7 +32,6 @@ jobs:
           cat > .env <<'EOF'
           MINIO_ROOT_USER=minvault-admin
           MINIO_ROOT_PASSWORD=minvault-root-password-123
-          MINIO_KMS_SECRET_KEY=minvault-sse:nSK441x7x+ydAeItOV5g5AMaJI8b0JmtVIwUnBVWQfk=
           BACKUP_MINIO_ROOT_USER=backup-admin
           BACKUP_MINIO_ROOT_PASSWORD=backup-root-password-123
           RESTIC_PASSWORD=restic-password-123
@@ -45,6 +44,7 @@ jobs:
           NGINX_HTTP_PORT=8080
           NGINX_HTTPS_PORT=8443
           EOF
+          echo "MINIO_KMS_SECRET_KEY=minvault-sse:$(openssl rand -base64 32)" >> .env
           printf '127.0.0.1 s3.localhost console.localhost\n' | sudo tee -a /etc/hosts
           ./scripts/gen-certs.sh
 

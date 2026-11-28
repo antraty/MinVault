@@ -36,7 +36,6 @@ jobs:
           cat > .env <<'EOF'
           MINIO_ROOT_USER=minvault-admin
           MINIO_ROOT_PASSWORD=minvault-root-password-123
-          MINIO_KMS_SECRET_KEY=minvault-sse:nSK441x7x+ydAeItOV5g5AMaJI8b0JmtVIwUnBVWQfk=
           BACKUP_MINIO_ROOT_USER=backup-admin
           BACKUP_MINIO_ROOT_PASSWORD=backup-root-password-123
           RESTIC_PASSWORD=restic-password-123
@@ -47,6 +46,7 @@ jobs:
           AUDITOR_SECRET=auditor-password-123
           GRAFANA_ADMIN_PASSWORD=grafana-password-123
           EOF
+          echo "MINIO_KMS_SECRET_KEY=minvault-sse:$(openssl rand -base64 32)" >> .env
           docker compose config -q
 
       - name: OpenAPI lint

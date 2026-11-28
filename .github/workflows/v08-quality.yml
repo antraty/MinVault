@@ -31,7 +31,6 @@ jobs:
           cat > .env <<'EOF'
           MINIO_ROOT_USER=minvault-admin
           MINIO_ROOT_PASSWORD=minvault-root-password-123
-          MINIO_KMS_SECRET_KEY=minvault-sse:nSK441x7x+ydAeItOV5g5AMaJI8b0JmtVIwUnBVWQfk=
           MINIO_PROMETHEUS_AUTH_TYPE=public
           BACKUP_MINIO_ROOT_USER=backup-admin
           BACKUP_MINIO_ROOT_PASSWORD=backup-root-password-123
@@ -48,6 +47,7 @@ jobs:
           PROMETHEUS_PORT=9090
           GRAFANA_PORT=3000
           EOF
+          echo "MINIO_KMS_SECRET_KEY=minvault-sse:$(openssl rand -base64 32)" >> .env
           printf '127.0.0.1 s3.localhost console.localhost\n' | sudo tee -a /etc/hosts
           ./scripts/gen-certs.sh
 
