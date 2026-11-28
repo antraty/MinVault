@@ -7,16 +7,21 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 POLICY_DIR="${ROOT_DIR}/minio/policies"
 # shellcheck source=../scripts/lib-backup-mc.sh
 source "${ROOT_DIR}/scripts/lib-backup-mc.sh"
+# shellcheck source=service-accounts.sh
+source "${ROOT_DIR}/minio/service-accounts.sh"
+read -r -a account_names <<< "$ACCOUNT_NAMES"
 MINIO_ENDPOINT="${MINIO_ENDPOINT:-https://s3.localhost}"
 MINIO_ALIAS="${MINIO_ALIAS:-vault}"
 MC_INSECURE="${MC_INSECURE:-1}"
 
 required_vars=(
   MINIO_ROOT_USER MINIO_ROOT_PASSWORD
-  APP_DOCS_SECRET APP_MEDIA_SECRET APP_LOGS_SECRET
-  AUDITOR_SECRET BACKUP_AGENT_SECRET
   BACKUP_MINIO_ROOT_USER BACKUP_MINIO_ROOT_PASSWORD
 )
+for account in "${account_names[@]}"; do
+  secret_ref="ACCOUNT_${account//-/_}_SECRET_VAR"
+  required_vars+=("${!secret_ref}")
+done
 for variable in "${required_vars[@]}"; do
   if [[ -z "${!variable:-}" || "${!variable}" == CHANGER_* ]]; then
     printf 'Erreur: la variable %s doit être définie dans .env\n' "$variable" >&2
@@ -148,25 +153,36 @@ for bucket in "${backup_buckets[@]}"; do
   printf 'Chiffrement SSE-S3 par défaut : minio-backup/%s\n' "$bucket"
 done
 
-ensure_user app-docs "$APP_DOCS_SECRET"
-attach_policy_user rw-documents app-docs
-ensure_user app-media "$APP_MEDIA_SECRET"
-attach_policy_user rw-media app-media
-ensure_user app-logs "$APP_LOGS_SECRET"
-attach_policy_user write-logs app-logs
-ensure_user auditeur "$AUDITOR_SECRET"
-attach_policy_user readonly-all auditeur
-ensure_user backup-agent "$BACKUP_AGENT_SECRET"
-attach_policy_user backup-readonly backup-agent
-attach_policy_user backup-immutable-write backup-agent
+for account in "${account_names[@]}"; do
+  account_prefix="ACCOUNT_${account//-/_}"
+  secret_ref="${account_prefix}_SECRET_VAR"
+  secret_var="${!secret_ref}"
+  policies_ref="${account_prefix}_POLICIES"
 
-# Le groupe d’audit permet d’ajouter d’autres comptes sans modifier la politique.
-if ! "${MC[@]}" admin group info "$MINIO_ALIAS" auditors >/dev/null 2>&1; then
-  "${MC[@]}" admin group add "$MINIO_ALIAS" auditors auditeur
-else
-  "${MC[@]}" admin group add "$MINIO_ALIAS" auditors auditeur >/dev/null 2>&1 || true
-fi
-"${MC[@]}" admin policy attach "$MINIO_ALIAS" readonly-all --group auditors
+  ensure_user "$account" "${!secret_var}"
+  read -r -a policies <<< "${!policies_ref}"
+  for policy in "${policies[@]}"; do
+    attach_policy_user "$policy" "$account"
+  done
+done
+
+for account in "${account_names[@]}"; do
+  group_ref="ACCOUNT_${account//-/_}_GROUP"
+  group="${!group_ref}"
+  [[ -n "$group" ]] || continue
+
+  if ! "${MC[@]}" admin group info "$MINIO_ALIAS" "$group" >/dev/null 2>&1; then
+    "${MC[@]}" admin group add "$MINIO_ALIAS" "$group" "$account"
+  else
+    "${MC[@]}" admin group add "$MINIO_ALIAS" "$group" "$account" >/dev/null 2>&1 || true
+  fi
+
+  policies_ref="GROUP_${group}_POLICIES"
+  read -r -a policies <<< "${!policies_ref}"
+  for policy in "${policies[@]}"; do
+    "${MC[@]}" admin policy attach "$MINIO_ALIAS" "$policy" --group "$group"
+  done
+done
 
 printf '\nProvisioning v0.4 terminé.\n'
 "${MC[@]}" admin info "$MINIO_ALIAS"
