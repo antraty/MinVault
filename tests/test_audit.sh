@@ -102,7 +102,7 @@ audit_container() {
   local id
   id="$(docker compose ps -q audit-receiver 2>/dev/null || true)"
   [[ -n "$id" ]] || fail "le conteneur du service audit-receiver est introuvable"
-  printf '%s' "$id"
+  AUDIT_CONTAINER="$id"
 }
 
 journal_lines() {
@@ -194,7 +194,7 @@ fi
 printf 'Objet écrit et relu sur minio-backup : %s\n' "$BACKUP_OBJ"
 
 # 5. Attente des événements d'audit des deux sources.
-AUDIT_CONTAINER="$(audit_container)"
+audit_container
 wait_for_events
 snapshot_events "$PRIMARY_OBJ" primary "$TMP_DIR/primary.ndjson"
 snapshot_events "$BACKUP_OBJ" backup "$TMP_DIR/backup.ndjson"

@@ -65,7 +65,9 @@ jobs:
           ./scripts/gen-certs.sh
 
       - name: Start MinVault
-        run: docker compose up -d minio1 minio2 minio3 minio4 minio-backup nginx
+        run: >-
+          docker compose up -d
+          minio1 minio2 minio3 minio4 minio-backup audit-receiver nginx
 
       - name: Wait for HTTPS gateway
         run: |
