@@ -6,6 +6,7 @@ cd "$ROOT_DIR"
 
 export PATH="${HOME}/.local/bin:${PATH}"
 set -a
+# shellcheck source=/dev/null
 source .env
 set +a
 export MINIO_ROOT_USER MINIO_ROOT_PASSWORD APP_DOCS_SECRET APP_MEDIA_SECRET

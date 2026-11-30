@@ -5,9 +5,9 @@ set -euo pipefail
 export PATH="${HOME}/.local/bin:${PATH}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 POLICY_DIR="${ROOT_DIR}/minio/policies"
-# shellcheck source=../scripts/lib-backup-mc.sh
+# shellcheck source=SCRIPTDIR/../scripts/lib-backup-mc.sh
 source "${ROOT_DIR}/scripts/lib-backup-mc.sh"
-# shellcheck source=service-accounts.sh
+# shellcheck source=SCRIPTDIR/service-accounts.sh
 source "${ROOT_DIR}/minio/service-accounts.sh"
 read -r -a account_names <<< "$ACCOUNT_NAMES"
 MINIO_ENDPOINT="${MINIO_ENDPOINT:-https://s3.localhost}"

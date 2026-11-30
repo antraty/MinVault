@@ -13,7 +13,7 @@ ENV_TMP="${ENV_FILE}.tmp"
 LOCK_FILE="/tmp/minvault-rotate.lock"
 LOCK_ACQUIRED=0
 
-# shellcheck source=../minio/service-accounts.sh
+# shellcheck source=SCRIPTDIR/../minio/service-accounts.sh
 source "${ROOT_DIR}/minio/service-accounts.sh"
 
 usage() {

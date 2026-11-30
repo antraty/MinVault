@@ -150,6 +150,20 @@ jobs:
           docker compose build backup
           bash tests/test_credential_rotation.sh
 
+      - name: Collect failure diagnostics
+        if: failure()
+        run: |
+          docker compose ps || true
+          docker compose logs --tail=80 \
+            audit-receiver minio-backup minio1 || true
+          container="$(docker compose ps -q audit-receiver 2>/dev/null || true)"
+          if [ -n "$container" ] && [ "$(docker inspect \
+            --format '{{.State.Running}}' "$container" \
+            2>/dev/null || true)" = "true" ]; then
+            docker exec "$container" \
+              tail -n 20 /var/log/audit/events.ndjson || true
+          fi
+
       - name: Cleanup
         if: always()
         run: |

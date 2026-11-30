@@ -23,7 +23,7 @@ if [[ "${ALLOW_CREDENTIAL_ROTATION:-0}" != "1" && "${GITHUB_ACTIONS:-}" != "true
   exit 0
 fi
 
-# shellcheck source=../minio/service-accounts.sh
+# shellcheck source=SCRIPTDIR/../minio/service-accounts.sh
 source "${ROOT_DIR}/minio/service-accounts.sh"
 
 read_env_var() {
