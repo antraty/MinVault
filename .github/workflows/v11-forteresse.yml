@@ -97,6 +97,13 @@ jobs:
           APP_DOCS_SECRET: "${APP_DOCS_SECRET}"
           BACKUP_AGENT_SECRET: "${BACKUP_AGENT_SECRET}"
 
+      - name: Run credential rotation test
+        env:
+          ALLOW_CREDENTIAL_ROTATION: '1'
+        run: |
+          docker compose build backup
+          bash tests/test_credential_rotation.sh
+
       - name: Cleanup
         if: always()
         run: docker compose down -v
