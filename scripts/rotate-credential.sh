@@ -229,9 +229,15 @@ fi
 
 update_env_file "$ENV_FILE" "$secret_var" "$new_secret"
 
+# Aligner l'environnement du shell courant sur .env : sans cela, une valeur
+# héritée du parent (ex. $GITHUB_ENV) primerait sur .env lors du compose up.
+export "${secret_var}=${new_secret}"
+
 if [[ "$account" == "backup-agent" ]]; then
   printf 'Recréation du conteneur backup pour charger le nouveau secret...\n'
-  if ! docker compose up -d --no-deps --force-recreate backup; then
+  if ! env "${secret_var}=${new_secret}" \
+    docker compose --env-file "${ROOT_DIR}/.env" \
+    up -d --no-deps --force-recreate backup; then
     printf 'Erreur: échec de recréation du conteneur backup.\n' >&2
     exit 1
   fi

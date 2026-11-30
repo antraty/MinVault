@@ -205,6 +205,9 @@ test_account() {
     ACCOUNT_FAIL_REASON="step 4: ${secret_var} in ${ENV_FILE} did not change after rotation"
     return 1
   fi
+  # Keep the caller environment in sync with .env so later docker compose
+  # calls cannot re-inject the previous secret from the inherited environment.
+  export "${secret_var}=${new_secret}"
   if ! output="$("${MC[@]}" alias set "$new_alias" "$MINIO_ENDPOINT" "$account" "$new_secret" 2>&1)"; then
     ACCOUNT_FAIL_REASON="step 4 (new secret alias set): $(single_line "$output")"
     return 1
