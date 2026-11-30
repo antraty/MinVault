@@ -19,10 +19,13 @@ jobs:
         run: |
           MC_URL="$(curl --fail --silent --show-error \
             https://api.github.com/repos/minio/mc/releases/latest \
-            | jq -r '.assets[] | select(.name | test("mc\\.linux-amd64\\.RELEASE[^.]*.*$")) | .browser_download_url' \
+            | jq -r '.assets[] | select(.name |
+              test("mc\\.linux-amd64\\.RELEASE[^.]*.*$")) |
+              .browser_download_url' \
             | head -n 1)"
           test -n "$MC_URL"
-          curl --fail --silent --show-error --location "$MC_URL" --output /tmp/mc
+          curl --fail --silent --show-error --location "$MC_URL" \
+            --output /tmp/mc
           chmod +x /tmp/mc
           sudo mv /tmp/mc /usr/local/bin/mc
 
@@ -47,15 +50,19 @@ jobs:
           PROMETHEUS_PORT=9090
           GRAFANA_PORT=3000
           EOF
-          echo "MINIO_KMS_SECRET_KEY=minvault-sse:$(openssl rand -base64 32)" >> .env
-          printf '127.0.0.1 s3.localhost console.localhost\n' | sudo tee -a /etc/hosts
+          echo \
+            "MINIO_KMS_SECRET_KEY=minvault-sse:$(openssl rand -base64 32)" \
+            >> .env
+          printf '127.0.0.1 s3.localhost console.localhost\n' \
+            | sudo tee -a /etc/hosts
           ./scripts/gen-certs.sh
 
       - name: Start and provision
         run: |
           docker compose up -d minio1 minio2 minio3 minio4 minio-backup nginx
           for attempt in {1..60}; do
-            curl --insecure --silent --fail https://s3.localhost:8443/minio/health/live >/dev/null && break
+            curl --insecure --silent --fail \
+              https://s3.localhost:8443/minio/health/live >/dev/null && break
             sleep 5
           done
           set -a; . ./.env; set +a

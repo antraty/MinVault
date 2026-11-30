@@ -1,18 +1,24 @@
 x-minio-common: &minio-common
-  # Les images communautaires minio/minio ne sont plus publiées sur Docker Hub/Quay.
+  # Les images communautaires minio/minio ne sont plus publiées sur Docker
+  # Hub/Quay.
   # Chainguard fournit une image publique maintenue et compatible MinIO.
   image: cgr.dev/chainguard/minio@sha256:16b824a0016ffad3dfa8b059755f83800aa42ca68fe86f1782cabd0c5a16d322
   restart: unless-stopped
   env_file:
     - .env
   environment:
-    MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER doit être défini dans .env}
-    MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD doit être défini dans .env}
+    MINIO_ROOT_USER: >-
+      ${MINIO_ROOT_USER:?MINIO_ROOT_USER doit être défini dans .env}
+    MINIO_ROOT_PASSWORD: >-
+      ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD doit être défini
+      dans .env}
     MINIO_PROMETHEUS_AUTH_TYPE: ${MINIO_PROMETHEUS_AUTH_TYPE:-public}
     MINIO_AUDIT_WEBHOOK_ENABLE: "on"
     MINIO_AUDIT_WEBHOOK_ENDPOINT: "http://audit-receiver:9102/audit?source=primary"
     # Chiffrement au repos obligatoire : la pile ne démarre pas sans la clé.
-    MINIO_KMS_SECRET_KEY: ${MINIO_KMS_SECRET_KEY:?MINIO_KMS_SECRET_KEY doit être défini dans .env}
+    MINIO_KMS_SECRET_KEY: >-
+      ${MINIO_KMS_SECRET_KEY:?MINIO_KMS_SECRET_KEY doit être défini
+      dans .env}
   command: server http://minio{1...4}/data --console-address ":9001"
   networks:
     - minvault
@@ -65,12 +71,19 @@ services:
     env_file:
       - .env
     environment:
-      MINIO_ROOT_USER: ${BACKUP_MINIO_ROOT_USER:?BACKUP_MINIO_ROOT_USER doit être défini dans .env}
-      MINIO_ROOT_PASSWORD: ${BACKUP_MINIO_ROOT_PASSWORD:?BACKUP_MINIO_ROOT_PASSWORD doit être défini dans .env}
+      MINIO_ROOT_USER: >-
+        ${BACKUP_MINIO_ROOT_USER:?BACKUP_MINIO_ROOT_USER doit être
+        défini dans .env}
+      MINIO_ROOT_PASSWORD: >-
+        ${BACKUP_MINIO_ROOT_PASSWORD:?BACKUP_MINIO_ROOT_PASSWORD doit
+        être défini dans .env}
       MINIO_AUDIT_WEBHOOK_ENABLE: "on"
       MINIO_AUDIT_WEBHOOK_ENDPOINT: "http://audit-receiver:9102/audit?source=backup"
-      # Même clé maître que le cluster : une seule clé, un seul secret à sauvegarder.
-      MINIO_KMS_SECRET_KEY: ${MINIO_KMS_SECRET_KEY:?MINIO_KMS_SECRET_KEY doit être défini dans .env}
+      # Même clé maître que le cluster : une seule clé, un seul secret à
+      # sauvegarder.
+      MINIO_KMS_SECRET_KEY: >-
+        ${MINIO_KMS_SECRET_KEY:?MINIO_KMS_SECRET_KEY doit être défini
+        dans .env}
     command: server /data --console-address ":9001"
     volumes:
       - minio_backup_data:/data
@@ -118,7 +131,11 @@ services:
     networks:
       - minvault
     healthcheck:
-      test: ["CMD-SHELL", "wget --no-check-certificate --spider -q https://127.0.0.1/healthz || exit 1"]
+      test:
+        - CMD-SHELL
+        - >-
+          wget --no-check-certificate --spider -q
+          https://127.0.0.1/healthz || exit 1
       interval: 10s
       timeout: 5s
       retries: 5
@@ -140,27 +157,39 @@ services:
     env_file:
       - .env
     environment:
-      BACKUP_AGENT_SECRET: ${BACKUP_AGENT_SECRET:?BACKUP_AGENT_SECRET doit être défini dans .env}
+      BACKUP_AGENT_SECRET: >-
+        ${BACKUP_AGENT_SECRET:?BACKUP_AGENT_SECRET doit être défini
+        dans .env}
       RCLONE_CONFIG_VAULT_TYPE: s3
       RCLONE_CONFIG_VAULT_PROVIDER: Minio
       RCLONE_CONFIG_VAULT_ENV_AUTH: "false"
       RCLONE_CONFIG_VAULT_ACCESS_KEY_ID: backup-agent
-      RCLONE_CONFIG_VAULT_SECRET_ACCESS_KEY: ${BACKUP_AGENT_SECRET:?BACKUP_AGENT_SECRET doit être défini dans .env}
+      RCLONE_CONFIG_VAULT_SECRET_ACCESS_KEY: >-
+        ${BACKUP_AGENT_SECRET:?BACKUP_AGENT_SECRET doit être défini
+        dans .env}
       RCLONE_CONFIG_VAULT_ENDPOINT: http://minio1:9000
       RCLONE_CONFIG_VAULT_REGION: us-east-1
       RCLONE_CONFIG_REMOTE_TYPE: s3
       RCLONE_CONFIG_REMOTE_PROVIDER: Minio
       RCLONE_CONFIG_REMOTE_ENV_AUTH: "false"
-      RCLONE_CONFIG_REMOTE_ACCESS_KEY_ID: ${MIRROR_ACCESS_KEY:-${BACKUP_MINIO_ROOT_USER:?BACKUP_MINIO_ROOT_USER doit être défini dans .env}}
-      RCLONE_CONFIG_REMOTE_SECRET_ACCESS_KEY: ${MIRROR_SECRET_KEY:-${BACKUP_MINIO_ROOT_PASSWORD:?BACKUP_MINIO_ROOT_PASSWORD doit être défini dans .env}}
+      RCLONE_CONFIG_REMOTE_ACCESS_KEY_ID: "${MIRROR_ACCESS_KEY:-\
+        ${BACKUP_MINIO_ROOT_USER:?BACKUP_MINIO_ROOT_USER doit \
+        être défini dans .env}}"
+      RCLONE_CONFIG_REMOTE_SECRET_ACCESS_KEY: "${MIRROR_SECRET_KEY:-\
+        ${BACKUP_MINIO_ROOT_PASSWORD:?BACKUP_MINIO_ROOT_PASSWORD doit \
+        être défini dans .env}}"
       RCLONE_CONFIG_REMOTE_ENDPOINT: ${MIRROR_ENDPOINT:-http://minio-backup:9000}
       RCLONE_CONFIG_REMOTE_REGION: us-east-1
       MIRROR_BUCKET_PREFIX: ${MIRROR_BUCKET_PREFIX:-minvault}
       RESTIC_REPOSITORY: s3:http://minio-backup:9000/restic-repo
       RESTIC_PASSWORD: ${RESTIC_PASSWORD:?RESTIC_PASSWORD est requis dans .env}
       AWS_S3_FORCE_PATH_STYLE: "true"
-      AWS_ACCESS_KEY_ID: ${BACKUP_MINIO_ROOT_USER:?BACKUP_MINIO_ROOT_USER doit être défini dans .env}
-      AWS_SECRET_ACCESS_KEY: ${BACKUP_MINIO_ROOT_PASSWORD:?BACKUP_MINIO_ROOT_PASSWORD doit être défini dans .env}
+      AWS_ACCESS_KEY_ID: >-
+        ${BACKUP_MINIO_ROOT_USER:?BACKUP_MINIO_ROOT_USER doit être
+        défini dans .env}
+      AWS_SECRET_ACCESS_KEY: >-
+        ${BACKUP_MINIO_ROOT_PASSWORD:?BACKUP_MINIO_ROOT_PASSWORD doit
+        être défini dans .env}
       BACKUP_CRON: ${BACKUP_CRON:-0 2 * * *}
       RESTIC_KEEP_DAILY: ${RESTIC_KEEP_DAILY:-7}
       RESTIC_KEEP_WEEKLY: ${RESTIC_KEEP_WEEKLY:-4}
@@ -219,7 +248,9 @@ services:
       - prometheus
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD doit être défini dans .env}
+      GF_SECURITY_ADMIN_PASSWORD: >-
+        ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD doit être
+        défini dans .env}
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_SERVER_DOMAIN: ${GRAFANA_SERVER_DOMAIN:-localhost}
     ports:

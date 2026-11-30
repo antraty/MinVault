@@ -20,10 +20,13 @@ jobs:
         run: |
           MC_URL="$(curl --fail --silent --show-error \
             https://api.github.com/repos/minio/mc/releases/latest \
-            | jq -r '.assets[] | select(.name | test("mc\\.linux-amd64\\.RELEASE[^.]*.*$")) | .browser_download_url' \
+            | jq -r '.assets[] | select(.name |
+              test("mc\\.linux-amd64\\.RELEASE[^.]*.*$")) |
+              .browser_download_url' \
             | head -n 1)"
           test -n "$MC_URL"
-          curl --fail --silent --show-error --location "$MC_URL" --output /tmp/mc
+          curl --fail --silent --show-error --location "$MC_URL" \
+            --output /tmp/mc
           chmod +x /tmp/mc
           sudo mv /tmp/mc /usr/local/bin/mc
 
@@ -44,8 +47,11 @@ jobs:
           NGINX_HTTP_PORT=8080
           NGINX_HTTPS_PORT=8443
           EOF
-          echo "MINIO_KMS_SECRET_KEY=minvault-sse:$(openssl rand -base64 32)" >> .env
-          printf '127.0.0.1 s3.localhost console.localhost\n' | sudo tee -a /etc/hosts
+          echo \
+            "MINIO_KMS_SECRET_KEY=minvault-sse:$(openssl rand -base64 32)" \
+            >> .env
+          printf '127.0.0.1 s3.localhost console.localhost\n' \
+            | sudo tee -a /etc/hosts
           ./scripts/gen-certs.sh
 
       - name: Start MinVault
@@ -54,13 +60,15 @@ jobs:
       - name: Wait for HTTPS gateway
         run: |
           for attempt in {1..60}; do
-            if curl --insecure --silent --fail https://s3.localhost:8443/minio/health/live >/dev/null; then
+            if curl --insecure --silent --fail \
+              https://s3.localhost:8443/minio/health/live >/dev/null; then
               exit 0
             fi
             sleep 5
           done
           docker compose ps
-          docker compose logs --tail=100 nginx minio1 minio2 minio3 minio4 minio-backup
+          docker compose logs --tail=100 \
+            nginx minio1 minio2 minio3 minio4 minio-backup
           exit 1
 
       - name: Provision buckets and users
@@ -78,14 +86,16 @@ jobs:
 
       - name: Run v0.6 restore test
         run: |
-          docker compose run --rm backup /usr/local/bin/restore-test.sh | tee restore-test.log
+          docker compose run --rm backup /usr/local/bin/restore-test.sh \
+            | tee restore-test.log
           grep -qx 'RESULT: PASS' <(tail -n 1 restore-test.log)
           docker compose run --rm backup restic check
 
       - name: Verify persisted result
         run: |
           docker compose run --rm backup cat /status/restore-test.status
-          docker compose run --rm backup sh -c 'grep -q "result=PASS" /status/restore-test.status'
+          docker compose run --rm backup sh -c \
+            'grep -q "result=PASS" /status/restore-test.status'
 
       - name: Collect logs on failure
         if: failure()
