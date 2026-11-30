@@ -1,3 +1,5 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2034
 ACCOUNT_NAMES="app-docs app-media app-logs auditeur backup-agent"
 
 ACCOUNT_app_docs_SECRET_VAR="APP_DOCS_SECRET"
