@@ -126,11 +126,28 @@ done
 "${MC[@]}" version enable "$MINIO_ALIAS/backups-immutable" >/dev/null
 "${MC[@]}" retention set --default compliance "${BACKUP_RETENTION:-30d}" "$MINIO_ALIAS/backups-immutable"
 
+retry_encrypt_sse() {
+  local target="$1"
+  shift
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    if "$@" encrypt set sse-s3 "$target" >/dev/null; then
+      return 0
+    fi
+    if (( attempt < 5 )); then
+      sleep 3
+    fi
+  done
+  printf 'Erreur: échec de activation SSE-S3 sur %s après 5 tentatives\n' \
+    "$target" >&2
+  exit 1
+}
+
 # Chiffrement au repos : chiffrement par défaut appliqué au niveau du bucket,
 # afin qu'un client qui omet l'en-tête SSE obtienne malgré tout un objet chiffré.
 # Forward-only : les objets antérieurs restent en clair (voir docs/adr/0001).
 for bucket in documents media logs backups backups-immutable; do
-  "${MC[@]}" encrypt set sse-s3 "$MINIO_ALIAS/$bucket" >/dev/null
+  retry_encrypt_sse "$MINIO_ALIAS/$bucket" "${MC[@]}"
   printf 'Chiffrement SSE-S3 par défaut : %s\n' "$bucket"
 done
 
@@ -149,7 +166,7 @@ else
 fi
 for bucket in "${backup_buckets[@]}"; do
   mc_backup mb --ignore-existing "backup/$bucket" >/dev/null
-  mc_backup encrypt set sse-s3 "backup/$bucket" >/dev/null
+  retry_encrypt_sse "backup/$bucket" mc_backup
   printf 'Chiffrement SSE-S3 par défaut : minio-backup/%s\n' "$bucket"
 done
 

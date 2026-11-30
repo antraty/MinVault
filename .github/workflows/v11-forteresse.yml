@@ -71,17 +71,46 @@ jobs:
 
       - name: Wait for HTTPS gateway
         run: |
+          gateway_ready=0
           for attempt in {1..60}; do
             if curl --insecure --silent --fail \
               https://s3.localhost:8443/minio/health/live >/dev/null; then
-              exit 0
+              gateway_ready=1
+              break
             fi
             sleep 5
           done
-          docker compose ps
-          docker compose logs --tail=100 \
-            nginx minio1 minio2 minio3 minio4 minio-backup
-          exit 1
+          if [ "$gateway_ready" -ne 1 ]; then
+            echo "ERROR: HTTPS gateway not ready after 300s" >&2
+            docker compose ps
+            docker compose logs --tail=100 \
+              nginx minio1 minio2 minio3 minio4 minio-backup
+            exit 1
+          fi
+          set -a
+          . ./.env
+          set +a
+          mc --insecure alias set vault https://s3.localhost:8443 \
+            "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
+          cluster_ready=0
+          for attempt in {1..20}; do
+            if mc --insecure admin info --json vault 2>/dev/null \
+              | jq -e '(.info.servers | length == 4) and
+                  all(.info.servers[]; .state == "online")' \
+                >/dev/null 2>&1; then
+              cluster_ready=1
+              break
+            fi
+            sleep 3
+          done
+          if [ "$cluster_ready" -ne 1 ]; then
+            echo "ERROR: MinIO cluster nodes not all online after 60s" >&2
+            mc --insecure admin info vault || true
+            docker compose ps
+            docker compose logs --tail=100 \
+              nginx minio1 minio2 minio3 minio4 minio-backup
+            exit 1
+          fi
 
       - name: Provision buckets and users
         env:
@@ -98,6 +127,20 @@ jobs:
           set -a
           . ./.env
           set +a
+          audit_ready=0
+          for attempt in {1..15}; do
+            if docker compose ps --format '{{.State}}' audit-receiver \
+              | grep -qx 'running'; then
+              audit_ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$audit_ready" -ne 1 ]; then
+            echo "ERROR: audit-receiver not running after 30s" >&2
+            docker compose ps audit-receiver || true
+            exit 1
+          fi
           bash tests/test_audit.sh
 
       - name: Run credential rotation test
