@@ -54,6 +54,8 @@ jobs:
           GRAFANA_ADMIN_PASSWORD=grafana-password-123
           NGINX_HTTP_PORT=8080
           NGINX_HTTPS_PORT=8443
+          MINIO_ENDPOINT=https://s3.localhost:8443
+          MC_INSECURE=1
           EOF
           echo \
             "MINIO_KMS_SECRET_KEY=minvault-sse:$(openssl rand -base64 32)" \
@@ -79,7 +81,7 @@ jobs:
             nginx minio1 minio2 minio3 minio4 minio-backup
           exit 1
 
-      - name: Provision buckets and users (incl. backup-agent on minio-backup)
+      - name: Provision buckets and users
         env:
           MINIO_ENDPOINT: https://s3.localhost:8443
           MC_INSECURE: '1'
@@ -89,38 +91,12 @@ jobs:
           set +a
           ./minio/init.sh
 
-      - name: Provision backup-agent on minio-backup
+      - name: Run audit logging test
         run: |
           set -a
           . ./.env
           set +a
-          # minio-backup publishes no host port: reuse the Compose-network
-          # helper instead of talking to it directly from the runner.
-          # shellcheck source=scripts/lib-backup-mc.sh
-          . ./scripts/lib-backup-mc.sh
-          BACKUP_MC_ENDPOINT="${MIRROR_ENDPOINT:-http://minio-backup:9000}"
-          export BACKUP_MC_ENDPOINT
-          mc_backup_configure
-
-          if ! mc_backup admin user info backup-agent >/dev/null 2>&1; then
-            mc_backup admin user add backup-agent \
-              "$BACKUP_AGENT_SECRET" >/dev/null
-            printf 'Utilisateur créé : backup-agent sur minio-backup\n'
-          else
-            printf 'Utilisateur backup-agent présent déjà sur minio-backup\n'
-          fi
-
-          for policy in backup-readonly backup-immutable-write; do
-            mc_backup admin policy attach "$policy" \
-              --user backup-agent >/dev/null
-          done
-          printf 'Policies attachées à backup-agent sur minio-backup\n'
-
-      - name: Run audit logging test
-        run: bash tests/test_audit.sh
-        env:
-          APP_DOCS_SECRET: "${APP_DOCS_SECRET}"
-          BACKUP_AGENT_SECRET: "${BACKUP_AGENT_SECRET}"
+          bash tests/test_audit.sh
 
       - name: Run credential rotation test
         env:

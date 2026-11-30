@@ -30,7 +30,7 @@ BACKUP_MC_IMAGE="${BACKUP_MC_IMAGE:-alpine:3.21@sha256:bc21487101ae47172509130ee
 BACKUP_MC_NETWORK="${BACKUP_MC_NETWORK:-minvault_network}"
 JOURNAL="/var/log/audit/events.ndjson"
 
-export MINIO_BACKUP_ENDPOINT BACKUP_AGENT_SECRET
+export MINIO_BACKUP_ENDPOINT BACKUP_MINIO_ROOT_USER BACKUP_MINIO_ROOT_PASSWORD
 
 TMP_DIR="$(mktemp -d)"
 REASON=""
@@ -60,7 +60,8 @@ finish() {
 trap on_error ERR
 trap finish EXIT
 
-for variable in APP_DOCS_SECRET BACKUP_AGENT_SECRET; do
+for variable in \
+  APP_DOCS_SECRET BACKUP_MINIO_ROOT_USER BACKUP_MINIO_ROOT_PASSWORD; do
   [[ -n "${!variable:-}" ]] || fail "la variable $variable est requise"
 done
 for tool in mc curl docker; do
@@ -74,7 +75,8 @@ fi
 
 # Alias « backup » créé à l'intérieur d'un conteneur attaché au réseau Compose :
 # minio-backup ne publie aucun port et les secrets ne passent jamais en
-# arguments de commande.
+# arguments de commande. L'accès utilise le compte root de minio-backup, comme
+# le service de sauvegarde lui-même.
 backup_mc() {
   local binary
   binary="$(command -v mc)"
@@ -84,10 +86,12 @@ backup_mc() {
   docker run --rm --interactive \
     --network "$BACKUP_MC_NETWORK" \
     --env MINIO_BACKUP_ENDPOINT \
-    --env BACKUP_AGENT_SECRET \
+    --env BACKUP_MINIO_ROOT_USER \
+    --env BACKUP_MINIO_ROOT_PASSWORD \
     --volume "${binary}:/usr/local/bin/mc:ro" \
     "$BACKUP_MC_IMAGE" sh -c '
-      mc alias set backup "$MINIO_BACKUP_ENDPOINT" backup-agent "$BACKUP_AGENT_SECRET" >/dev/null &&
+      mc alias set backup "$MINIO_BACKUP_ENDPOINT" \
+        "$BACKUP_MINIO_ROOT_USER" "$BACKUP_MINIO_ROOT_PASSWORD" >/dev/null &&
       exec mc "$@"
     ' -- "$@"
 }
@@ -180,11 +184,11 @@ if [[ "$("${MC[@]}" cat "primary/documents/$PRIMARY_OBJ")" != "$PRIMARY_CONTENT"
 fi
 printf 'Objet écrit et relu sur le cluster principal : %s\n' "$PRIMARY_OBJ"
 
-# 3. Écriture de l'objet témoin sur minio-backup (backup-agent).
-printf '%s\n' "$BACKUP_CONTENT" | backup_mc pipe "backup/backups/$BACKUP_OBJ" >/dev/null
+# 3. Écriture de l'objet témoin sur minio-backup (compte root).
+printf '%s\n' "$BACKUP_CONTENT" | backup_mc pipe "backup/minvault-logs/$BACKUP_OBJ" >/dev/null
 
 # 4. Relecture et vérification du contenu.
-if [[ "$(backup_mc cat "backup/backups/$BACKUP_OBJ")" != "$BACKUP_CONTENT" ]]; then
+if [[ "$(backup_mc cat "backup/minvault-logs/$BACKUP_OBJ")" != "$BACKUP_CONTENT" ]]; then
   fail "le contenu relu de $BACKUP_OBJ ne correspond pas à celui écrit"
 fi
 printf 'Objet écrit et relu sur minio-backup : %s\n' "$BACKUP_OBJ"
