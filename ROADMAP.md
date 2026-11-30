@@ -221,6 +221,12 @@ MinIO   + HA     TLS      sécurisées planifiée testée  sion     stable   ava
 
 **Critère de validation :** un tiers déploie le projet en moins de 15 minutes à partir du README.
 
+**Jalon rouvert.** Trois éléments restent à valider :
+
+- Tag Git `v1.0.0` pointant vers un commit précis de `manus`.
+- Release GitHub `v1.0.0` avec les notes du changelog.
+- Déploiement sur un environnement vierge en moins de 15 minutes par une personne extérieure à l'équipe, en suivant uniquement le README.
+
 ---
 
 ## 🟢 v1.1 — Forteresse : sécurité avancée

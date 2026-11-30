@@ -9,7 +9,9 @@ groups:
           severity: critical
         annotations:
           summary: "Instance MinIO indisponible"
-          description: "L’instance {{ $labels.instance }} ne répond plus depuis plus de 2 minutes."
+          description: >-
+            L’instance {{ $labels.instance }} ne répond plus depuis plus de
+            2 minutes.
 
       - alert: MinIOClusterCapacityLow
         expr: |
@@ -22,7 +24,9 @@ groups:
           severity: warning
         annotations:
           summary: "Capacité MinIO bientôt saturée"
-          description: "Il reste moins de 20 % de capacité utilisable dans le cluster MinIO."
+          description: >-
+            Il reste moins de 20 % de capacité utilisable dans le cluster
+            MinIO.
 
       - alert: MinIOBackupFailed
         expr: minvault_backup_success == 0
@@ -40,4 +44,17 @@ groups:
           severity: warning
         annotations:
           summary: "Sauvegarde MinVault trop ancienne"
-          description: "Aucune sauvegarde réussie n’a été enregistrée depuis plus de 26 heures."
+          description: >-
+            Aucune sauvegarde réussie n’a été enregistrée depuis plus de
+            26 heures.
+
+      - alert: AuditJournalNearCap
+        expr: audit_journal_bytes > 900000000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Journal d’audit proche de sa limite"
+          description: >-
+            Le journal d’audit occupe plus de 900 000 000 octets depuis
+            5 minutes.
