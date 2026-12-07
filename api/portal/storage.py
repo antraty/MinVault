@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import tempfile
 from typing import Any
 
 import boto3
@@ -12,13 +13,15 @@ from botocore.exceptions import (
     ConnectTimeoutError,
     ReadTimeoutError,
 )
-from fastapi import HTTPException, status
+from fastapi import HTTPException, UploadFile, status
 
 from .config import Settings
 from .metrics import PortalMetrics
 
 MAX_KEY_BYTES = 1024
 DEFAULT_LIST_PAGE_SIZE = 100
+UPLOAD_CHUNK_BYTES = 1024 * 1024
+SPOOL_MAX_BYTES = 8 * 1024 * 1024
 
 
 def validate_object_key(key: str) -> str:
@@ -48,7 +51,11 @@ def _build_s3_client(settings: Settings, endpoint_url: str) -> Any:
         aws_access_key_id=settings.s3_access_key,
         aws_secret_access_key=settings.s3_secret_key,
         region_name=settings.s3_region,
-        config=Config(s3={"addressing_style": "path"}, signature_version="s3v4"),
+        config=Config(
+            s3={"addressing_style": "path"},
+            signature_version="s3v4",
+            request_checksum_calculation="when_required",
+        ),
     )
 
 
@@ -74,6 +81,10 @@ class PortalStorage:
             if presign_client is not None
             else _build_s3_client(settings, settings.public_s3_endpoint)
         )
+
+    @property
+    def metrics(self) -> PortalMetrics:
+        return self._metrics
 
     def _raise_for_s3_error(self, operation: str, exc: Exception) -> None:
         self._metrics.s3_errors.labels(operation=operation).inc()
@@ -176,4 +187,55 @@ class PortalStorage:
         return {
             "url": self.presign_download_url(bucket, key),
             "expires_in": self._settings.presign_ttl_seconds,
+        }
+
+    async def upload_file(
+        self,
+        bucket: str,
+        file: UploadFile,
+        key: str | None = None,
+    ) -> dict[str, Any]:
+        """Lit l'upload par blocs de 1 Mio et rejette en 413 au-delà du plafond."""
+        raw_key = key.strip() if key is not None else ""
+        if not raw_key:
+            raw_key = (file.filename or "").strip()
+        target_key = validate_object_key(raw_key)
+        content_type = file.content_type or "application/octet-stream"
+
+        total_bytes = 0
+        with tempfile.SpooledTemporaryFile(
+            max_size=SPOOL_MAX_BYTES, mode="w+b"
+        ) as spool:
+            while True:
+                chunk = await file.read(UPLOAD_CHUNK_BYTES)
+                if not chunk:
+                    break
+                total_bytes += len(chunk)
+                if total_bytes > self._settings.max_upload_bytes:
+                    raise HTTPException(
+                        status_code=413,
+                        detail="fichier trop volumineux",
+                    )
+                spool.write(chunk)
+
+            spool.seek(0)
+            try:
+                response = self._internal.put_object(
+                    Bucket=bucket,
+                    Key=target_key,
+                    Body=spool,
+                    ContentLength=total_bytes,
+                    ContentType=content_type,
+                )
+            except (ClientError, BotoCoreError) as exc:
+                self._raise_for_s3_error("put_object", exc)
+
+        self._metrics.upload_bytes.inc(total_bytes)
+        return {
+            "bucket": bucket,
+            "key": target_key,
+            "size": total_bytes,
+            "content_type": content_type,
+            "etag": str(response.get("ETag", "")).strip('"'),
+            "version_id": response.get("VersionId"),
         }

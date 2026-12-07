@@ -2,8 +2,20 @@
 
 import time
 from typing import Annotated
+from urllib.parse import urlencode
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
+from fastapi import (
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from fastapi.responses import HTMLResponse, RedirectResponse
 from jinja2 import Environment, PackageLoader
 from prometheus_client import CONTENT_TYPE_LATEST
@@ -29,7 +41,7 @@ def create_app(
     storage: PortalStorage | None = None,
 ) -> FastAPI:
     cfg = settings if settings is not None else Settings.from_env()
-    metrics = PortalMetrics()
+    metrics = storage.metrics if storage is not None else PortalMetrics()
     portal_storage = (
         storage if storage is not None else PortalStorage(cfg, metrics)
     )
@@ -116,6 +128,20 @@ def create_app(
     ) -> dict[str, object]:
         return portal_storage.generate_download_url(bucket=bucket, key=key)
 
+    @app.post(
+        "/api/v1/files/{bucket}",
+        tags=["Files"],
+        summary="Envoyer un fichier dans un bucket",
+        status_code=status.HTTP_201_CREATED,
+        dependencies=[Depends(require_auth)],
+    )
+    async def upload_file(
+        bucket: Annotated[str, Depends(validate_bucket)],
+        file: Annotated[UploadFile, File(...)],
+        key: Annotated[str | None, Form()] = None,
+    ) -> dict[str, object]:
+        return await portal_storage.upload_file(bucket=bucket, file=file, key=key)
+
     @app.get(
         "/ui",
         include_in_schema=False,
@@ -142,6 +168,8 @@ def create_app(
         bucket: Annotated[str, Depends(validate_bucket)],
         prefix: str = "",
         continuation_token: str | None = None,
+        message: str | None = None,
+        error: str | None = None,
     ) -> HTMLResponse:
         listing = portal_storage.list_objects(
             bucket=bucket,
@@ -165,7 +193,33 @@ def create_app(
             items=items,
             is_truncated=listing["is_truncated"],
             next_continuation_token=listing["next_continuation_token"],
+            message=message,
+            error=error,
         )
         return HTMLResponse(content=html)
+
+    @app.post(
+        "/ui/files/{bucket}",
+        include_in_schema=False,
+        dependencies=[Depends(require_auth)],
+    )
+    async def ui_upload_file(
+        bucket: Annotated[str, Depends(validate_bucket)],
+        file: Annotated[UploadFile, File(...)],
+        key: Annotated[str | None, Form()] = None,
+    ) -> RedirectResponse:
+        try:
+            result = await portal_storage.upload_file(
+                bucket=bucket, file=file, key=key
+            )
+            query = urlencode(
+                {"message": f"Fichier envoyé : {result['key']}"}
+            )
+        except HTTPException as exc:
+            query = urlencode({"error": str(exc.detail)})
+        return RedirectResponse(
+            url=f"/ui/files/{bucket}?{query}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
 
     return app
