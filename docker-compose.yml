@@ -330,9 +330,12 @@ services:
     # les secrets root, restic ou des autres comptes applicatifs.
     environment:
       MINIO_ENDPOINT: http://minio1:9000
+      APP_PORTAL_SECRET: ${APP_PORTAL_SECRET:-}
       PORTAL_USER: ${PORTAL_USER:-portal}
       PORTAL_PASSWORD: ${PORTAL_PASSWORD:-}
       PORTAL_PUBLIC_S3_ENDPOINT: ${PORTAL_PUBLIC_S3_ENDPOINT:-}
+      PORTAL_S3_REGION: ${PORTAL_S3_REGION:-us-east-1}
+      PORTAL_PRESIGN_TTL_SECONDS: ${PORTAL_PRESIGN_TTL_SECONDS:-300}
       PORTAL_ALLOWED_BUCKETS: ${PORTAL_ALLOWED_BUCKETS:-documents media}
       PORTAL_MAX_UPLOAD_BYTES: ${PORTAL_MAX_UPLOAD_BYTES:-104857600}
     expose:

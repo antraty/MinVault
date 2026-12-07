@@ -3,12 +3,15 @@
 import time
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
+from fastapi.responses import HTMLResponse, RedirectResponse
+from jinja2 import Environment, PackageLoader
 from prometheus_client import CONTENT_TYPE_LATEST
 
 from .auth import build_auth_dependency
 from .config import Settings
 from .metrics import PortalMetrics
+from .storage import PortalStorage
 
 
 def _route_name(request: Request) -> str:
@@ -21,10 +24,20 @@ def _route_name(request: Request) -> str:
     return getattr(endpoint, "__name__", "unmatched")
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    storage: PortalStorage | None = None,
+) -> FastAPI:
     cfg = settings if settings is not None else Settings.from_env()
     metrics = PortalMetrics()
+    portal_storage = (
+        storage if storage is not None else PortalStorage(cfg, metrics)
+    )
     require_auth = build_auth_dependency(cfg)
+    jinja_env = Environment(
+        loader=PackageLoader("portal", "templates"),
+        autoescape=True,
+    )
 
     app = FastAPI(
         title="MinVault Portal API",
@@ -33,6 +46,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = cfg
     app.state.metrics = metrics
+    app.state.storage = portal_storage
+    app.state.jinja = jinja_env
 
     @app.middleware("http")
     async def record_http_metrics(request: Request, call_next):
@@ -73,15 +88,84 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get(
         "/api/v1/files/{bucket}",
         tags=["Files"],
+        summary="Lister les objets d'un bucket",
         dependencies=[Depends(require_auth)],
-        response_model=None,
     )
     def list_files(
         bucket: Annotated[str, Depends(validate_bucket)],
+        prefix: str = "",
+        continuation_token: str | None = None,
+        max_keys: Annotated[int, Query(ge=1, le=100)] = 100,
     ) -> dict[str, object]:
-        raise HTTPException(
-            status_code=status.HTTP_501_NOT_IMPLEMENTED,
-            detail="la liste des objets sera livrée en T2",
+        return portal_storage.list_objects(
+            bucket=bucket,
+            prefix=prefix,
+            continuation_token=continuation_token,
+            max_keys=max_keys,
         )
+
+    @app.get(
+        "/api/v1/files/{bucket}/{key:path}/download-url",
+        tags=["Files"],
+        summary="Générer une URL de téléchargement pré-signée",
+        dependencies=[Depends(require_auth)],
+    )
+    def get_download_url(
+        bucket: Annotated[str, Depends(validate_bucket)],
+        key: str,
+    ) -> dict[str, object]:
+        return portal_storage.generate_download_url(bucket=bucket, key=key)
+
+    @app.get(
+        "/ui",
+        include_in_schema=False,
+        dependencies=[Depends(require_auth)],
+    )
+    def ui_root() -> RedirectResponse:
+        default_bucket = (
+            "documents"
+            if "documents" in cfg.allowed_buckets
+            else sorted(cfg.allowed_buckets)[0]
+        )
+        return RedirectResponse(
+            url=f"/ui/files/{default_bucket}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+
+    @app.get(
+        "/ui/files/{bucket}",
+        response_class=HTMLResponse,
+        include_in_schema=False,
+        dependencies=[Depends(require_auth)],
+    )
+    def ui_list_files(
+        bucket: Annotated[str, Depends(validate_bucket)],
+        prefix: str = "",
+        continuation_token: str | None = None,
+    ) -> HTMLResponse:
+        listing = portal_storage.list_objects(
+            bucket=bucket,
+            prefix=prefix,
+            continuation_token=continuation_token,
+        )
+        items = [
+            {
+                **item,
+                "download_url": portal_storage.presign_download_url(
+                    bucket, item["key"]
+                ),
+            }
+            for item in listing["items"]
+        ]
+        template = jinja_env.get_template("files.html")
+        html = template.render(
+            bucket=bucket,
+            allowed_buckets=sorted(cfg.allowed_buckets),
+            prefix=prefix,
+            items=items,
+            is_truncated=listing["is_truncated"],
+            next_continuation_token=listing["next_continuation_token"],
+        )
+        return HTMLResponse(content=html)
 
     return app

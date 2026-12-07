@@ -3,6 +3,9 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import boto3
+from botocore.config import Config
+from botocore.stub import Stubber
 import pytest
 from fastapi.testclient import TestClient
 
@@ -12,9 +15,12 @@ if str(API_ROOT) not in sys.path:
 
 from portal.config import Settings  # noqa: E402
 from portal.main import create_app  # noqa: E402
+from portal.metrics import PortalMetrics  # noqa: E402
+from portal.storage import PortalStorage  # noqa: E402
 
 TEST_USER = "portal"
 TEST_PASSWORD = "portal-unit-fixture"
+TEST_S3_SECRET = "app-portal-test-secret"
 
 
 @pytest.fixture()
@@ -22,6 +28,8 @@ def settings() -> Settings:
     return Settings(
         portal_user=TEST_USER,
         portal_password=TEST_PASSWORD,
+        s3_access_key="app-portal",
+        s3_secret_key=TEST_S3_SECRET,
         public_s3_endpoint="https://s3.localhost:8443",
         internal_s3_endpoint="http://minio1:9000",
         allowed_buckets=frozenset({"documents", "media"}),
@@ -32,8 +40,35 @@ def settings() -> Settings:
 
 
 @pytest.fixture()
-def client(settings: Settings) -> TestClient:
-    with TestClient(create_app(settings)) as test_client:
+def s3_internal_client(settings: Settings):
+    return boto3.client(
+        "s3",
+        endpoint_url=settings.internal_s3_endpoint,
+        aws_access_key_id=settings.s3_access_key,
+        aws_secret_access_key=settings.s3_secret_key,
+        region_name=settings.s3_region,
+        config=Config(s3={"addressing_style": "path"}, signature_version="s3v4"),
+    )
+
+
+@pytest.fixture()
+def s3_stub(s3_internal_client):
+    with Stubber(s3_internal_client) as stubber:
+        yield stubber
+
+
+@pytest.fixture()
+def storage(settings: Settings, s3_internal_client) -> PortalStorage:
+    return PortalStorage(
+        settings=settings,
+        metrics=PortalMetrics(),
+        internal_client=s3_internal_client,
+    )
+
+
+@pytest.fixture()
+def client(settings: Settings, storage: PortalStorage) -> TestClient:
+    with TestClient(create_app(settings, storage=storage)) as test_client:
         yield test_client
 
 

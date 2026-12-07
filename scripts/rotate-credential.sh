@@ -124,8 +124,8 @@ for cmd in openssl flock mc; do
     exit 1
   fi
 done
-if [[ "$account" == "backup-agent" ]] && ! command -v docker >/dev/null 2>&1; then
-  printf 'Erreur: la commande docker est requise pour backup-agent.\n' >&2
+if [[ "$account" == "backup-agent" || "$account" == "app-portal" ]] && ! command -v docker >/dev/null 2>&1; then
+  printf 'Erreur: la commande docker est requise pour %s.\n' "$account" >&2
   exit 1
 fi
 
@@ -176,11 +176,17 @@ fi
 
 new_secret="$(generate_secret)"
 
-if [[ "$account" == "backup-agent" ]]; then
-  if [[ -n "$(docker compose ps -q backup 2>/dev/null || true)" ]]; then
-    printf 'Arrêt du conteneur backup avant rotation...\n'
-    if ! docker compose stop backup >/dev/null; then
-      printf 'Erreur: échec de arrêt du conteneur backup.\n' >&2
+consumer_service=""
+case "$account" in
+  backup-agent) consumer_service="backup" ;;
+  app-portal) consumer_service="api" ;;
+esac
+
+if [[ -n "$consumer_service" ]]; then
+  if [[ -n "$(docker compose ps -q "$consumer_service" 2>/dev/null || true)" ]]; then
+    printf 'Arrêt du conteneur %s avant rotation...\n' "$consumer_service"
+    if ! docker compose stop "$consumer_service" >/dev/null; then
+      printf 'Erreur: échec de arrêt du conteneur %s.\n' "$consumer_service" >&2
       exit 1
     fi
   fi
@@ -233,12 +239,12 @@ update_env_file "$ENV_FILE" "$secret_var" "$new_secret"
 # héritée du parent (ex. $GITHUB_ENV) primerait sur .env lors du compose up.
 export "${secret_var}=${new_secret}"
 
-if [[ "$account" == "backup-agent" ]]; then
-  printf 'Recréation du conteneur backup pour charger le nouveau secret...\n'
+if [[ -n "$consumer_service" ]]; then
+  printf 'Recréation du conteneur %s pour charger le nouveau secret...\n' "$consumer_service"
   if ! env "${secret_var}=${new_secret}" \
     docker compose --env-file "${ROOT_DIR}/.env" \
-    up -d --no-deps --force-recreate backup; then
-    printf 'Erreur: échec de recréation du conteneur backup.\n' >&2
+    up -d --no-deps --force-recreate "$consumer_service"; then
+    printf 'Erreur: échec de recréation du conteneur %s.\n' "$consumer_service" >&2
     exit 1
   fi
 fi

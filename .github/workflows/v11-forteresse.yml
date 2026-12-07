@@ -56,11 +56,17 @@ jobs:
           NGINX_HTTPS_PORT=8443
           MINIO_ENDPOINT=https://s3.localhost:8443
           MC_INSECURE=1
+          PORTAL_USER=portal
+          PORTAL_PUBLIC_S3_ENDPOINT=https://s3.localhost:8443
+          PORTAL_ALLOWED_BUCKETS="documents media"
+          PORTAL_MAX_UPLOAD_BYTES=104857600
           EOF
           echo \
             "MINIO_KMS_SECRET_KEY=minvault-sse:$(openssl rand -base64 32)" \
             >> .env
-          printf '127.0.0.1 s3.localhost console.localhost\n' \
+          echo "APP_PORTAL_SECRET=$(openssl rand -hex 16)" >> .env
+          echo "PORTAL_PASSWORD=$(openssl rand -hex 16)" >> .env
+          printf '127.0.0.1 s3.localhost console.localhost portal.localhost\n' \
             | sudo tee -a /etc/hosts
           ./scripts/gen-certs.sh
 

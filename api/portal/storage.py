@@ -1,0 +1,179 @@
+"""Couche d'accès S3 du portail MinVault."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import boto3
+from botocore.config import Config
+from botocore.exceptions import (
+    BotoCoreError,
+    ClientError,
+    ConnectTimeoutError,
+    ReadTimeoutError,
+)
+from fastapi import HTTPException, status
+
+from .config import Settings
+from .metrics import PortalMetrics
+
+MAX_KEY_BYTES = 1024
+DEFAULT_LIST_PAGE_SIZE = 100
+
+
+def validate_object_key(key: str) -> str:
+    """Valide une clé S3 (non vide, sans segment '..', <= 1024 octets)."""
+    if not key or key.startswith("/") or "\x00" in key:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="clé invalide",
+        )
+    if len(key.encode("utf-8")) > MAX_KEY_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="clé invalide",
+        )
+    if ".." in key.split("/"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="clé invalide",
+        )
+    return key
+
+
+def _build_s3_client(settings: Settings, endpoint_url: str) -> Any:
+    return boto3.client(
+        "s3",
+        endpoint_url=endpoint_url,
+        aws_access_key_id=settings.s3_access_key,
+        aws_secret_access_key=settings.s3_secret_key,
+        region_name=settings.s3_region,
+        config=Config(s3={"addressing_style": "path"}, signature_version="s3v4"),
+    )
+
+
+class PortalStorage:
+    """Opérations S3 du portail via un client interne et un client de signature."""
+
+    def __init__(
+        self,
+        settings: Settings,
+        metrics: PortalMetrics,
+        internal_client: Any = None,
+        presign_client: Any = None,
+    ) -> None:
+        self._settings = settings
+        self._metrics = metrics
+        self._internal = (
+            internal_client
+            if internal_client is not None
+            else _build_s3_client(settings, settings.internal_s3_endpoint)
+        )
+        self._presign = (
+            presign_client
+            if presign_client is not None
+            else _build_s3_client(settings, settings.public_s3_endpoint)
+        )
+
+    def _raise_for_s3_error(self, operation: str, exc: Exception) -> None:
+        self._metrics.s3_errors.labels(operation=operation).inc()
+        if isinstance(exc, ClientError):
+            error = exc.response.get("Error", {})
+            code = str(error.get("Code", ""))
+            http_status = exc.response.get("ResponseMetadata", {}).get(
+                "HTTPStatusCode"
+            )
+            if code in ("NoSuchKey", "NoSuchVersion", "404") or http_status == 404:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="objet introuvable",
+                ) from exc
+            if code in (
+                "AccessDenied",
+                "SignatureDoesNotMatch",
+                "InvalidAccessKeyId",
+                "AllAccessDisabled",
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail="erreur d'authentification stockage",
+                ) from exc
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="erreur du service de stockage",
+            ) from exc
+        if isinstance(exc, (ConnectTimeoutError, ReadTimeoutError)):
+            raise HTTPException(
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                detail="délai d'attente stockage dépassé",
+            ) from exc
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="erreur de communication stockage",
+        ) from exc
+
+    def list_objects(
+        self,
+        bucket: str,
+        prefix: str = "",
+        continuation_token: str | None = None,
+        max_keys: int = DEFAULT_LIST_PAGE_SIZE,
+    ) -> dict[str, Any]:
+        params: dict[str, Any] = {
+            "Bucket": bucket,
+            "MaxKeys": max_keys,
+        }
+        if prefix:
+            params["Prefix"] = prefix
+        if continuation_token:
+            params["ContinuationToken"] = continuation_token
+
+        try:
+            response = self._internal.list_objects_v2(**params)
+        except (ClientError, BotoCoreError) as exc:
+            self._raise_for_s3_error("list_objects", exc)
+
+        items = [
+            {
+                "key": obj["Key"],
+                "size": obj["Size"],
+                "last_modified": obj["LastModified"].isoformat(),
+                "etag": str(obj.get("ETag", "")).strip('"'),
+            }
+            for obj in response.get("Contents", [])
+        ]
+        return {
+            "bucket": bucket,
+            "prefix": prefix,
+            "items": items,
+            "is_truncated": bool(response.get("IsTruncated", False)),
+            "next_continuation_token": response.get("NextContinuationToken"),
+        }
+
+    def presign_download_url(self, bucket: str, key: str) -> str:
+        """Signe une URL GET sans requête réseau (usage rendu liste)."""
+        validate_object_key(key)
+        try:
+            return str(
+                self._presign.generate_presigned_url(
+                    ClientMethod="get_object",
+                    Params={"Bucket": bucket, "Key": key},
+                    ExpiresIn=self._settings.presign_ttl_seconds,
+                )
+            )
+        except (ClientError, BotoCoreError) as exc:
+            self._raise_for_s3_error("presign_download_url", exc)
+            raise  # pragma: no cover
+
+    def generate_download_url(self, bucket: str, key: str) -> dict[str, Any]:
+        """Vérifie l'existence de l'objet puis génère une URL pré-signée."""
+        validate_object_key(key)
+        try:
+            self._internal.head_object(Bucket=bucket, Key=key)
+        except (ClientError, BotoCoreError) as exc:
+            self._raise_for_s3_error("head_object", exc)
+
+        return {
+            "url": self.presign_download_url(bucket, key),
+            "expires_in": self._settings.presign_ttl_seconds,
+        }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end credential rotation verification for all five service accounts.
+# End-to-end credential rotation verification for all six service accounts.
 set -euo pipefail
 
 export PATH="${HOME}/.local/bin:${PATH}"
@@ -119,6 +119,7 @@ target_bucket_for_account() {
     app-logs) printf 'logs' ;;
     auditeur) printf 'documents' ;;
     backup-agent) printf 'backups' ;;
+    app-portal) printf 'documents' ;;
     *) return 1 ;;
   esac
 }

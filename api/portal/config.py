@@ -11,6 +11,7 @@ DEFAULT_MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 DEFAULT_PRESIGN_TTL_SECONDS = 300
 DEFAULT_S3_REGION = "us-east-1"
 DEFAULT_INTERNAL_S3_ENDPOINT = "http://minio1:9000"
+DEFAULT_S3_ACCESS_KEY = "app-portal"
 
 
 class ConfigurationError(RuntimeError):
@@ -43,6 +44,8 @@ class Settings:
 
     portal_user: str
     portal_password: str
+    s3_access_key: str
+    s3_secret_key: str
     public_s3_endpoint: str
     internal_s3_endpoint: str
     allowed_buckets: frozenset[str]
@@ -64,6 +67,8 @@ class Settings:
         return cls(
             portal_user=_require(source, "PORTAL_USER"),
             portal_password=_require(source, "PORTAL_PASSWORD"),
+            s3_access_key=DEFAULT_S3_ACCESS_KEY,
+            s3_secret_key=_require(source, "APP_PORTAL_SECRET"),
             public_s3_endpoint=_require(
                 source, "PORTAL_PUBLIC_S3_ENDPOINT"
             ).rstrip("/"),
