@@ -341,25 +341,32 @@ mc --insecure admin info vault
 ./minio/init.sh
 ```
 
-3. **Restaurer les buckets depuis Site B vers Site A** (l'écriture sur Site A réapplique le chiffrement SSE-S3 par défaut et le versionnage) :
+3. **Restaurer les buckets depuis Site B vers Site A** avec un compte disposant du **droit d'écriture** (l'écriture sur Site A réapplique le chiffrement SSE-S3 par défaut et le versionnage). Le compte `backup-agent` est volontairement en **lecture seule** sur `documents`, `media` et `logs` (voir `minio/policies/backup-readonly.json`) : il ne peut pas servir à la restauration.
 
 ```bash
+# Alias d'écriture sur Site A (compte opérateur/root, déjà configuré plus haut)
+# et alias vers la cible miroir avec ses identifiants dédiés.
+set -a; . ./.env; set +a
+mc --insecure alias set siteb "$MIRROR_ENDPOINT" \
+  "$MIRROR_ACCESS_KEY" "$MIRROR_SECRET_KEY"
 for bucket in documents media logs; do
-  docker compose exec -T backup rclone copy \
-    "remote:${MIRROR_BUCKET_PREFIX:-minvault}-$bucket" "vault:$bucket" \
-    --fast-list --checksum
+  mc --insecure cp --recursive \
+    "siteb/${MIRROR_BUCKET_PREFIX:-minvault}-$bucket/" "vault:$bucket/"
 done
 ```
 
-4. **Contrôler l'intégrité après restauration** :
+> Pour le profil Compose local `--profile site-b`, `MIRROR_ENDPOINT` (`http://minio-site-b:9000`) n'est joignable que depuis le réseau Compose : exécuter ces commandes `mc` depuis un conteneur attaché à `minvault_network`, ou dérouler `bash tests/test_mirror.sh`, qui automatise le basculement puis la restauration avec un compte d'écriture.
+
+4. **Contrôler l'intégrité après restauration** (lectures uniquement, sûres en production) :
 
 ```bash
 for bucket in documents media logs; do
   docker compose exec -T backup rclone check \
     "vault:$bucket" "remote:${MIRROR_BUCKET_PREFIX:-minvault}-$bucket" --one-way
 done
-bash tests/test_mirror.sh
 ```
+
+> Ne pas lancer `tests/test_mirror.sh` sur une instance de production : ce scénario E2E arrête volontairement les quatre nœuds de Site A pour simuler un sinistre. Il est réservé à la validation locale ou CI avec le profil `site-b`.
 
 ## Supervision v0.7
 
