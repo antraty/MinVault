@@ -326,18 +326,37 @@ services:
     depends_on:
       minio1:
         condition: service_healthy
-    env_file:
-      - .env
+    # Pas d'env_file : le portail ne reçoit que ses propres variables, jamais
+    # les secrets root, restic ou des autres comptes applicatifs.
     environment:
       MINIO_ENDPOINT: http://minio1:9000
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
-    ports:
-      - "${API_PORT:-8000}:8000"
+      PORTAL_USER: ${PORTAL_USER:-portal}
+      PORTAL_PASSWORD: ${PORTAL_PASSWORD:-}
+      PORTAL_PUBLIC_S3_ENDPOINT: ${PORTAL_PUBLIC_S3_ENDPOINT:-}
+      PORTAL_ALLOWED_BUCKETS: ${PORTAL_ALLOWED_BUCKETS:-documents media}
+      PORTAL_MAX_UPLOAD_BYTES: ${PORTAL_MAX_UPLOAD_BYTES:-104857600}
+    expose:
+      - "8000"
+    read_only: true
+    tmpfs:
+      - "/tmp:size=128m,noexec,nosuid"
     networks:
       - minvault
     security_opt:
       - no-new-privileges:true
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - "-c"
+        - >-
+          import urllib.request, sys;
+          sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health',
+          timeout=3).status == 200 else 1)
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
 networks:
   minvault:
