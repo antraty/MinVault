@@ -1,6 +1,6 @@
 # MinVault
 
-Vocabulaire du stockage objet et de la sauvegarde MinVault : buckets, credentials, chiffrement au repos, journal d'audit et rotation des secrets.
+Vocabulaire du stockage objet et de la sauvegarde MinVault : buckets, credentials, chiffrement au repos, journal d'audit, réplication hors site et rotation des secrets.
 
 ## Chiffrement
 
@@ -37,6 +37,16 @@ _Avoid_: livraison garantie, at-least-once
 **Non infalsifiable** :
 Qualité d'un journal qu'un opérateur disposant d'un accès root à l'hôte peut réécrire ; l'absence de cette qualité doit être assumée explicitement.
 _Avoid_: immuable, inviolable, WORM
+
+## Réplication
+
+**Miroir** :
+Copie non destructive et unidirectionnelle des buckets de Site A vers une cible S3 hors site ; les suppressions ne sont jamais propagées.
+_Avoid_: réplication bidirectionnelle, synchronisation, sauvegarde
+
+**Site B** :
+Cible de réplication hors site (second cluster MinIO ou fournisseur S3 compatible) disposant de son propre volume et de ses propres identifiants, indépendante du site primaire.
+_Avoid_: réplica, site secondaire, site de secours
 
 ## Rotation
 

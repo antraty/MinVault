@@ -380,7 +380,11 @@ mc ilm rule add vault/documents --noncurrent-expire-days 30
 ### Stratégie 3-2-1 (adaptée)
 - **3** copies des données : cluster principal + sauvegarde + (option) copie externe
 - **2** supports différents : cluster MinIO + dépôt restic sur autre instance/disque
-- **1** copie hors site (simulée par `minio-backup` sur un autre hôte/réseau, idéalement réellement distant)
+- **1** copie hors site : miroir `rclone` non destructif vers Site B ou un S3 externe (Backblaze B2, Wasabi) — voir ci-dessous. `minio-backup` seul reste sur le même hôte et ne suffit pas à lui seul à satisfaire le « 1 ».
+
+### Réplication miroir hors site (v1.2)
+
+`backup/mirror.sh` copie de façon **non destructive** (`rclone copy`, jamais `sync`) les buckets `documents`, `media` et `logs` vers une cible S3 hors site (second MinIO/Site B, Backblaze B2, Wasabi) : une suppression sur Site A n'est jamais propagée. Le script s'exécute à la fin de chaque sauvegarde réussie, peut être lancé à la demande, et expose `minvault_mirror_success`, `minvault_mirror_last_success_timestamp_seconds` et `minvault_mirror_duration_seconds` via `backup-exporter`. Paramétrage (`MIRROR_*`), alertes et procédure de bascule/restauration : voir [`docs/runbook.md`](docs/runbook.md).
 
 ### Flux de sauvegarde (`backup/backup.sh` — principe)
 
@@ -454,6 +458,8 @@ scrape_configs:
 - `MinIOBackupFailed` : la dernière sauvegarde a échoué (`minvault_backup_success == 0`)
 - `MinIOBackupStale` : dernière sauvegarde réussie > 26 h
 - `AuditJournalNearCap` : taille du journal d'audit > 900 000 000 octets pendant 5 min (`audit-receiver:9102/metrics`)
+- `MinIOMirrorFailed` : la dernière réplication miroir a échoué (`minvault_mirror_success == 0` pendant 5 min)
+- `MinIOMirrorLagHigh` : dernière réplication miroir réussie > 26 h (`minvault_mirror_last_success_timestamp_seconds`)
 
 > Les noms exacts des métriques dépendent de la version de MinIO (ex. `minio_cluster_capacity_usable_free_bytes`). Vérifiez-les depuis l'endpoint avant d'écrire vos règles.
 
@@ -492,6 +498,8 @@ scrape_configs:
 | Rotation credentials | `tests/test_credential_rotation.sh` | Rejet de l'ancien secret, validation du nouveau et cycle `backup` pour les 5 comptes |
 | Supervision | `.github/workflows/v07-monitoring.yml` | 4 cibles MinIO, exporter backup, Grafana et règles chargées |
 | Forteresse v1.1 | `.github/workflows/v11-forteresse.yml` | Chaîne d'audit et rotation des 5 credentials de bout en bout |
+| Miroir & failover | `tests/test_mirror.sh` | Réplication Site B, conservation après suppression, bascule totale de Site A et restauration SHA-256 |
+| Miroir v1.2 | `.github/workflows/v12-miroir.yml` | Profil `site-b`, failover/restauration et métriques/alertes miroir |
 | Sécurité CI | `.github/workflows/security.yml` | Détection de secrets (Gitleaks) et vulnérabilités (Trivy) |
 
 Exécution du test de restauration v0.6 :

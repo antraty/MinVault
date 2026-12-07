@@ -110,12 +110,37 @@ site_b_mc() {
     ' -- "$@"
 }
 
+backup_running() {
+  [[ -n "$(docker compose ps --status running -q backup 2>/dev/null || true)" ]]
+}
+
 run_in_backup() {
-  if [[ -n "$(docker compose ps --status running -q backup 2>/dev/null || true)" ]]; then
+  if backup_running; then
     docker compose exec -T backup "$@"
   else
     docker compose run --rm backup "$@"
   fi
+}
+
+run_in_backup_env() {
+  local assignment="$1"
+  shift
+  if backup_running; then
+    docker compose exec -T -e "$assignment" backup "$@"
+  else
+    docker compose run --rm -e "$assignment" backup "$@"
+  fi
+}
+
+wait_for_site_b() {
+  local deadline=$((SECONDS + 120))
+  while (( SECONDS < deadline )); do
+    if site_b_mc ls "siteb/" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 3
+  done
+  fail "Site B injoignable apres 120s"
 }
 
 sse_algorithm() {
@@ -177,8 +202,30 @@ done
 printf '1/6 Temoins ecrits et chiffres en SSE-S3 sur Site A.\n'
 
 # 2. Execution du miroir vers Site B.
+wait_for_site_b
 run_in_backup /usr/local/bin/mirror.sh
 printf '2/6 Replication miroir executee vers %s.\n' "$SITE_B_ENDPOINT"
+
+# 2b. Echec partiel : un bucket absent doit faire echouer le run, sans ecraser
+# l'horodatage du dernier succes complet. Un run complet resynchronise ensuite.
+last_success_before="$(run_in_backup cat /status/last_mirror.prom 2>/dev/null | awk \
+  '/^minvault_mirror_last_success_timestamp_seconds / { print $2; exit }')" || true
+[[ -n "$last_success_before" ]] || \
+  fail "horodatage du dernier succes miroir absent"
+if run_in_backup_env "MIRROR_BUCKETS=documents absent-bucket-${TIMESTAMP}" \
+  /usr/local/bin/mirror.sh; then
+  fail "un echec partiel du miroir aurait du retourner un code non nul"
+fi
+mirror_status="$(run_in_backup cat /status/last_mirror.prom 2>/dev/null)" || true
+grep -qx 'minvault_mirror_success 0' <<<"$mirror_status" || \
+  fail "le statut miroir ne signale pas l'echec partiel (minvault_mirror_success != 0)"
+last_success_after="$(awk \
+  '/^minvault_mirror_last_success_timestamp_seconds / { print $2; exit }' \
+  <<<"$mirror_status")"
+[[ "$last_success_after" == "$last_success_before" ]] || \
+  fail "horodatage du dernier succes miroir non preserve lors d'un echec partiel"
+run_in_backup /usr/local/bin/mirror.sh
+printf '2b/6 Echec partiel signale (success=0), horodatage preserve, miroir resynchronise.\n'
 
 # 3. Controle d'integrite rclone check --one-way entre Site A et Site B.
 for bucket in "${BUCKETS[@]}"; do

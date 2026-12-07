@@ -110,8 +110,9 @@ services:
     container_name: minvault-minio-site-b
     hostname: minio-site-b
     restart: unless-stopped
-    env_file:
-      - .env
+    # Site B volontairement isolé : aucun env_file .env, donc il n'hérite ni
+    # des secrets applicatifs de Site A ni de sa Clé maître SSE. Il ne reçoit
+    # que ses propres identifiants miroir (via l'interpolation Compose).
     environment:
       MINIO_ROOT_USER: ${MIRROR_ACCESS_KEY:-}
       MINIO_ROOT_PASSWORD: ${MIRROR_SECRET_KEY:-}

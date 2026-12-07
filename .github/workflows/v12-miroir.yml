@@ -83,6 +83,8 @@ jobs:
             audit-receiver nginx
             backup backup-exporter prometheus grafana
           )
+          inspect_format='{{if .State.Health}}{{.State.Health.Status}}'
+          inspect_format+='{{else}}{{.State.Status}}{{end}}'
           for attempt in {1..60}; do
             all_ready=1
             for svc in "${services[@]}"; do
@@ -91,8 +93,10 @@ jobs:
                 all_ready=0
                 break
               fi
-              state="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$cid" || true)"
-              if [ "$state" != "healthy" ] && [ "$state" != "running" ]; then
+              state="$(docker inspect --format "$inspect_format" \
+                "$cid" || true)"
+              if [ "$state" != "healthy" ] && \
+                [ "$state" != "running" ]; then
                 all_ready=0
                 break
               fi
@@ -100,7 +104,8 @@ jobs:
             if [ "$all_ready" -eq 1 ] && \
               curl --insecure --silent --fail \
                 https://s3.localhost:8443/minio/health/live >/dev/null && \
-              curl --silent --fail http://localhost:9090/-/ready >/dev/null; then
+              curl --silent --fail \
+                http://localhost:9090/-/ready >/dev/null; then
               break
             fi
             if [ "$attempt" -eq 60 ]; then
@@ -159,7 +164,8 @@ jobs:
               | jq -r '.data.result[0].value[1] // "0"')"
             mirror_ts="$(curl --fail --silent --get \
               http://localhost:9090/api/v1/query \
-              --data-urlencode 'query=minvault_mirror_last_success_timestamp_seconds' \
+              --data-urlencode \
+              'query=minvault_mirror_last_success_timestamp_seconds' \
               | jq -r '.data.result[0].value[1] // "0"')"
             if [ "$mirror_ok" = "1" ] && \
               awk "BEGIN { exit !($mirror_ts > 0) }"; then
