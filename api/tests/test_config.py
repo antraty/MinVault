@@ -18,6 +18,7 @@ def test_from_env_applies_defaults() -> None:
     assert settings.s3_access_key == "app-portal"
     assert settings.s3_secret_key == "app-portal-test-secret"
     assert settings.public_s3_endpoint == "https://s3.localhost:8443"
+    assert settings.public_url == "https://portal.localhost:8443"
     assert settings.allowed_buckets == frozenset({"documents", "media"})
     assert settings.max_upload_bytes == 104857600
     assert settings.presign_ttl_seconds == 300

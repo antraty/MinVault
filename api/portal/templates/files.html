@@ -71,7 +71,7 @@
         <td>{{ item.key }}</td>
         <td>{{ item.size }}</td>
         <td>{{ item.last_modified }}</td>
-        <td><a href="{{ item.download_url }}">Télécharger</a></td>
+        <td><a href="{{ item.download_url }}">Télécharger</a> | <a href="/ui/files/{{ bucket }}/{{ item.key | urlencode }}/versions">Versions</a></td>
       </tr>
       {% endfor %}
     </tbody>

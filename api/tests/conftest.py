@@ -31,6 +31,7 @@ def settings() -> Settings:
         s3_access_key="app-portal",
         s3_secret_key=TEST_S3_SECRET,
         public_s3_endpoint="https://s3.localhost:8443",
+        public_url="https://portal.localhost:8443",
         internal_s3_endpoint="http://minio1:9000",
         allowed_buckets=frozenset({"documents", "media"}),
         max_upload_bytes=104857600,

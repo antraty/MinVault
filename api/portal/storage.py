@@ -239,3 +239,104 @@ class PortalStorage:
             "etag": str(response.get("ETag", "")).strip('"'),
             "version_id": response.get("VersionId"),
         }
+
+    def list_object_versions(
+        self,
+        bucket: str,
+        key: str,
+        key_marker: str | None = None,
+        version_id_marker: str | None = None,
+        max_keys: int = DEFAULT_LIST_PAGE_SIZE,
+    ) -> dict[str, Any]:
+        """Liste les versions et marqueurs de suppression d'une clé."""
+        target_key = validate_object_key(key)
+        params: dict[str, Any] = {
+            "Bucket": bucket,
+            "Prefix": target_key,
+            "MaxKeys": max_keys,
+        }
+        if key_marker:
+            params["KeyMarker"] = key_marker
+        if version_id_marker:
+            params["VersionIdMarker"] = version_id_marker
+
+        try:
+            response = self._internal.list_object_versions(**params)
+        except (ClientError, BotoCoreError) as exc:
+            self._raise_for_s3_error("list_object_versions", exc)
+
+        versions = [
+            {
+                "version_id": v["VersionId"],
+                "last_modified": v["LastModified"].isoformat(),
+                "size": v["Size"],
+                "is_latest": bool(v.get("IsLatest", False)),
+                "is_delete_marker": False,
+                "restorable": True,
+            }
+            for v in response.get("Versions", [])
+            if v.get("Key") == target_key
+        ]
+        versions.extend(
+            {
+                "version_id": m["VersionId"],
+                "last_modified": m["LastModified"].isoformat(),
+                "size": 0,
+                "is_latest": bool(m.get("IsLatest", False)),
+                "is_delete_marker": True,
+                "restorable": False,
+            }
+            for m in response.get("DeleteMarkers", [])
+            if m.get("Key") == target_key
+        )
+        versions.sort(
+            key=lambda item: (item["last_modified"], item["is_latest"]),
+            reverse=True,
+        )
+
+        return {
+            "bucket": bucket,
+            "key": target_key,
+            "versions": versions,
+            "is_truncated": bool(response.get("IsTruncated", False)),
+            "next_key_marker": response.get("NextKeyMarker"),
+            "next_version_id_marker": response.get("NextVersionIdMarker"),
+        }
+
+    def restore_version(
+        self,
+        bucket: str,
+        key: str,
+        version_id: str,
+    ) -> dict[str, Any]:
+        """Restaure une version de façon non destructive par copie vers la clé courante."""
+        target_key = validate_object_key(key)
+        target_version = version_id.strip()
+        if not target_version:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="version_id invalide",
+            )
+
+        try:
+            response = self._internal.copy_object(
+                Bucket=bucket,
+                Key=target_key,
+                CopySource={
+                    "Bucket": bucket,
+                    "Key": target_key,
+                    "VersionId": target_version,
+                },
+            )
+        except (ClientError, BotoCoreError) as exc:
+            self._raise_for_s3_error("copy_object", exc)
+
+        return {
+            "bucket": bucket,
+            "key": target_key,
+            "restored_from_version_id": target_version,
+            "version_id": response.get("VersionId"),
+            "etag": str(
+                response.get("CopyObjectResult", {}).get("ETag", "")
+            ).strip('"'),
+        }

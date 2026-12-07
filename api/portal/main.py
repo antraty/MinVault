@@ -19,11 +19,16 @@ from fastapi import (
 from fastapi.responses import HTMLResponse, RedirectResponse
 from jinja2 import Environment, PackageLoader
 from prometheus_client import CONTENT_TYPE_LATEST
+from pydantic import BaseModel
 
 from .auth import build_auth_dependency
 from .config import Settings
 from .metrics import PortalMetrics
 from .storage import PortalStorage
+
+
+class RestoreRequest(BaseModel):
+    version_id: str
 
 
 def _route_name(request: Request) -> str:
@@ -97,6 +102,23 @@ def create_app(
             )
         return bucket
 
+    def require_same_origin(request: Request) -> None:
+        origin = request.headers.get("origin")
+        if origin is not None and origin.rstrip("/").lower() != cfg.public_url.lower():
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="origine non autorisée",
+            )
+        sec_fetch_site = request.headers.get("sec-fetch-site")
+        if (
+            sec_fetch_site is not None
+            and sec_fetch_site.lower() not in ("same-origin", "none")
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="requête cross-site refusée",
+            )
+
     @app.get(
         "/api/v1/files/{bucket}",
         tags=["Files"],
@@ -141,6 +163,44 @@ def create_app(
         key: Annotated[str | None, Form()] = None,
     ) -> dict[str, object]:
         return await portal_storage.upload_file(bucket=bucket, file=file, key=key)
+
+    @app.get(
+        "/api/v1/files/{bucket}/{key:path}/versions",
+        tags=["Files"],
+        summary="Lister les versions d'un objet",
+        dependencies=[Depends(require_auth)],
+    )
+    def list_versions(
+        bucket: Annotated[str, Depends(validate_bucket)],
+        key: str,
+        key_marker: str | None = None,
+        version_id_marker: str | None = None,
+        max_keys: Annotated[int, Query(ge=1, le=100)] = 100,
+    ) -> dict[str, object]:
+        return portal_storage.list_object_versions(
+            bucket=bucket,
+            key=key,
+            key_marker=key_marker,
+            version_id_marker=version_id_marker,
+            max_keys=max_keys,
+        )
+
+    @app.post(
+        "/api/v1/files/{bucket}/{key:path}/restore",
+        tags=["Files"],
+        summary="Restaurer une version antérieure d'un objet",
+        dependencies=[Depends(require_auth)],
+    )
+    def restore_file_version(
+        bucket: Annotated[str, Depends(validate_bucket)],
+        key: str,
+        payload: RestoreRequest,
+    ) -> dict[str, object]:
+        return portal_storage.restore_version(
+            bucket=bucket,
+            key=key,
+            version_id=payload.version_id,
+        )
 
     @app.get(
         "/ui",
@@ -201,7 +261,7 @@ def create_app(
     @app.post(
         "/ui/files/{bucket}",
         include_in_schema=False,
-        dependencies=[Depends(require_auth)],
+        dependencies=[Depends(require_auth), Depends(require_same_origin)],
     )
     async def ui_upload_file(
         bucket: Annotated[str, Depends(validate_bucket)],
@@ -219,6 +279,71 @@ def create_app(
             query = urlencode({"error": str(exc.detail)})
         return RedirectResponse(
             url=f"/ui/files/{bucket}?{query}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+
+    @app.get(
+        "/ui/files/{bucket}/{key:path}/versions",
+        response_class=HTMLResponse,
+        include_in_schema=False,
+        dependencies=[Depends(require_auth)],
+    )
+    def ui_list_versions(
+        bucket: Annotated[str, Depends(validate_bucket)],
+        key: str,
+        key_marker: str | None = None,
+        version_id_marker: str | None = None,
+        message: str | None = None,
+        error: str | None = None,
+    ) -> HTMLResponse:
+        history = portal_storage.list_object_versions(
+            bucket=bucket,
+            key=key,
+            key_marker=key_marker,
+            version_id_marker=version_id_marker,
+        )
+        template = jinja_env.get_template("versions.html")
+        html = template.render(
+            bucket=bucket,
+            allowed_buckets=sorted(cfg.allowed_buckets),
+            key=history["key"],
+            versions=history["versions"],
+            is_truncated=history["is_truncated"],
+            next_key_marker=history["next_key_marker"],
+            next_version_id_marker=history["next_version_id_marker"],
+            message=message,
+            error=error,
+        )
+        return HTMLResponse(content=html)
+
+    @app.post(
+        "/ui/files/{bucket}/{key:path}/restore",
+        include_in_schema=False,
+        dependencies=[Depends(require_auth), Depends(require_same_origin)],
+    )
+    def ui_restore_version(
+        bucket: Annotated[str, Depends(validate_bucket)],
+        key: str,
+        version_id: Annotated[str, Form(...)],
+    ) -> RedirectResponse:
+        try:
+            result = portal_storage.restore_version(
+                bucket=bucket,
+                key=key,
+                version_id=version_id,
+            )
+            query = urlencode(
+                {
+                    "message": (
+                        f"Version {result['restored_from_version_id']} restaurée"
+                        f" (nouvelle version : {result['version_id']})"
+                    )
+                }
+            )
+        except HTTPException as exc:
+            query = urlencode({"error": str(exc.detail)})
+        return RedirectResponse(
+            url=f"/ui/files/{bucket}/{key}/versions?{query}",
             status_code=status.HTTP_303_SEE_OTHER,
         )
 
