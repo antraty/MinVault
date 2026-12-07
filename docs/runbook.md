@@ -113,6 +113,95 @@ mc --insecure stat --json vault/documents/objet.txt | grep -i server-side-encryp
 bash tests/test_sse.sh
 ```
 
+## Journal d'audit interne (v1.1)
+
+Les quatre nœuds du cluster (`source=primary`) ainsi que `minio-backup` (`source=backup`) émettent leurs événements d'audit S3 par webhook HTTP vers le service interne `audit-receiver` (`http://audit-receiver:9102/audit?source=...`). Les lectures sont auditées au même titre que les écritures. `audit-receiver` n'expose aucun port sur l'hôte (isolation réseau Compose) et démarre avant les instances MinIO (`service_healthy`).
+
+### Emplacement, consultation et cycle de vie
+
+- **Fichier actif :** `/var/log/audit/events.ndjson` dans le conteneur `audit-receiver` (persisté sur le volume Docker nommé `audit-journal`, format NDJSON avec champ `source`).
+- **Rotation :** quotidienne (en UTC) ou dès atteinte du plafond, avec compression `gzip` (`events-YYYYMMDDTHHMMSS-*.ndjson.gz`).
+- **Rétention :** 90 jours (`RETENTION_SECONDS`).
+- **Plafond de taille :** 1 GiB (`1024^3` octets) sur l'ensemble du journal actif et des archives ; les archives les plus anciennes sont purgées en premier si le plafond est atteint.
+
+Consulter le journal en tant qu'opérateur :
+
+```bash
+docker compose exec audit-receiver cat /var/log/audit/events.ndjson
+docker compose exec audit-receiver tail -n 50 /var/log/audit/events.ndjson
+docker compose exec audit-receiver ls -lh /var/log/audit
+```
+
+### Métriques, santé et alerte Prometheus
+
+`audit-receiver` expose `/health` et `/metrics` sur le port interne `9102`. Prometheus collecte ces métriques (`job_name: audit`) :
+
+- `audit_events_total{source="primary|backup|unknown"}` : nombre d'événements reçus ;
+- `audit_webhook_errors_total{source="primary|backup|unknown"}` : nombre d'erreurs ou de requêtes rejetées ;
+- `audit_journal_bytes` : taille totale du journal actif et des archives compressées.
+
+L'alerte Prometheus **`AuditJournalNearCap`** (`monitoring/alerts.yml`, sévérité `warning`) se déclenche lorsque `audit_journal_bytes` dépasse `900000000` octets pendant plus de 5 minutes.
+
+Valider la chaîne d'audit :
+
+```bash
+set -a; . ./.env; set +a
+bash tests/test_audit.sh
+```
+
+### Limites architecturales assumées
+
+Conformément à [`docs/adr/0002-audit-trail-self-hosted-best-effort.md`](adr/0002-audit-trail-self-hosted-best-effort.md), ce journal repose sur trois limites explicites :
+
+1. **Livraison best-effort :** la persistance n'est pas garantie en cas d'indisponibilité prolongée d'`audit-receiver` ou d'erreur d'écriture (les rejets et échecs restent visibles via `audit_webhook_errors_total`).
+2. **Stockage mono-hôte :** les journaux résident sur le volume Docker local `audit-journal` ; la perte de l'hôte entraîne la perte du journal.
+3. **Non infalsifiable :** il n'existe ni signature cryptographique ni stockage WORM ; un opérateur disposant d'un accès root sur l'hôte peut modifier ou supprimer les fichiers du volume.
+
+## Rotation des credentials de service (v1.1)
+
+La rotation remplace en place le secret d'un credential de service avec une courte fenêtre de maintenance, sans modifier le nom de l'utilisateur ni les politiques associées (voir [`docs/adr/0003-rotation-in-place-maintenance-window.md`](adr/0003-rotation-in-place-maintenance-window.md)). La cadence recommandée est de **90 jours**, déclenchée manuellement par l'opérateur (jamais planifiée automatiquement).
+
+### Comptes pris en charge
+
+| Compte | Variable `.env` | Consommateur Compose |
+|---|---|---|
+| `app-docs` | `APP_DOCS_SECRET` | Aucun dans la pile avant v1.3 |
+| `app-media` | `APP_MEDIA_SECRET` | Aucun dans la pile avant v1.3 |
+| `app-logs` | `APP_LOGS_SECRET` | Aucun dans la pile avant v1.3 |
+| `auditeur` | `AUDITOR_SECRET` | Aucun dans la pile avant v1.3 |
+| `backup-agent` | `BACKUP_AGENT_SECRET` | Service `backup` (recréé automatiquement) |
+
+### Procédure opérateur
+
+```bash
+./scripts/rotate-credential.sh <compte>
+```
+
+Déroulement automatisé du script :
+
+1. Prise d'un verrou exclusif (`/tmp/minvault-rotate.lock` via `flock`) pour interdire deux rotations concurrentes.
+2. Génération d'un secret alphanumérique aléatoire de 32 caractères (`openssl rand`).
+3. Pour `backup-agent`, arrêt préalable du conteneur `backup` (`docker compose stop backup`).
+4. Suppression puis recréation du compte dans MinIO (`mc admin user remove` puis `mc admin user add`) et réapplication des politiques et du groupe éventuel (`auditors`).
+5. **Mise à jour atomique de `.env`** : écriture dans `.env.tmp` puis remplacement par renommage atomique (`mv`), uniquement si toutes les commandes `mc admin` ont réussi. En cas d'échec côté MinIO, `.env` conserve son contenu initial ; aucun ancien secret n'est conservé et la reprise après incident consiste à relancer la commande.
+6. Pour `backup-agent`, recréation automatique du conteneur `backup` (`docker compose --env-file ./.env up -d --no-deps --force-recreate backup`) afin qu'il charge le nouveau secret.
+
+> Pour `app-docs`, `app-media`, `app-logs` et `auditeur`, aucun consommateur interne n'est encore déployé dans la pile Compose avant v1.3 : si des clients ou applications externes utilisent ces identifiants, ils doivent être redémarrés ou rechargés manuellement après la rotation.
+
+### Secrets explicitement hors périmètre
+
+Le script refuse tout compte non listé ci-dessus. Restent strictement hors rotation automatisée :
+
+- **Comptes root** (`MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`, `BACKUP_MINIO_ROOT_USER` / `BACKUP_MINIO_ROOT_PASSWORD`) : hors périmètre tant que le service `api` s'authentifie avec les identifiants root.
+- **`RESTIC_PASSWORD`** : secret de dernier recours du dépôt chiffré ; toute modification relève d'une cérémonie manuelle dédiée.
+- **`MINIO_KMS_SECRET_KEY`** : clé maître SSE immuable par conception (`docs/adr/0001-sse-s3-static-key-forward-only.md`) ; la changer rendrait tous les objets chiffrés existants indéchiffrables.
+
+Valider la rotation de bout en bout sur les 5 comptes (attention : cette commande modifie `.env` et invalide les secrets courants) :
+
+```bash
+ALLOW_CREDENTIAL_ROTATION=1 bash tests/test_credential_rotation.sh
+```
+
 ## Opérations S3 de base
 
 ```bash

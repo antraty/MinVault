@@ -77,12 +77,14 @@ Mettre en place un stockage compatible S3 auto-hébergé avec politiques d'accè
 - ✅ **Chiffrement au repos** (SSE-S3 par défaut sur tous les buckets, forward-only)
 
 ### Gouvernance et sécurité
-- ✅ **Buckets séparés par usage** (`documents`, `media`, `backups`, `logs`)
+- ✅ **Buckets séparés par usage** (`documents`, `media`, `backups`, `logs`, `backups-immutable`)
 - ✅ **Politiques d'accès** JSON (lecture seule, lecture/écriture, administrateur de bucket)
 - ✅ **Utilisateurs et groupes** dédiés (pas d'usage du compte root au quotidien)
 - ✅ **Versionnage** des objets
 - ✅ **Règles de cycle de vie** (expiration des anciennes versions, nettoyage)
 - ✅ **Object Lock** (WORM) avec rétention Compliance sur `backups-immutable`
+- ✅ **Journal d'audit interne** (`audit-receiver`) pour les événements S3 du cluster et de `minio-backup` (NDJSON, rotation quotidienne gzip, 90 jours, plafond 1 GiB)
+- ✅ **Rotation des credentials de service** via `./scripts/rotate-credential.sh <compte>` (5 comptes pris en charge, mise à jour atomique de `.env`)
 
 ### Sauvegarde et restauration
 - ✅ **Sauvegarde planifiée** (cron/systemd timer) avec **restic** (chiffrée, dédupliquée, incrémentale)
@@ -137,6 +139,7 @@ Mettre en place un stockage compatible S3 auto-hébergé avec politiques d'accè
 | **MinIO (×4)** | Stockage objet distribué, API S3, console |
 | **Nginx** | Reverse proxy, terminaison TLS, répartition de charge, limitation de débit |
 | **minio-backup** | Instance MinIO indépendante servant de cible de sauvegarde (site distinct simulé) |
+| **audit-receiver** | Récepteur interne d'audit S3 (NDJSON sur volume persistant, rotation gzip, métriques Prometheus) |
 | **restic** | Sauvegarde chiffrée, dédupliquée, avec snapshots et rétention |
 | **rclone** | Accès/synchronisation S3, copie vers cibles externes |
 | **Prometheus** | Collecte des métriques et évaluation des règles d'alerte |
@@ -206,7 +209,11 @@ minvault/
 │   └── certs/                   # Certificats (auto-signés en dev, ignorés par Git)
 ├── minio/
 │   ├── policies/                # Politiques JSON (readonly, readwrite, ...)
-│   └── init.sh                  # Création buckets, users, politiques, versionnage
+│   ├── service-accounts.sh      # Définition partagée des 5 comptes de service
+│   └── init.sh                  # Création buckets, users, politiques, versionnage, SSE-S3
+├── audit/
+│   ├── Dockerfile               # Récepteur interne d'audit S3
+│   └── receiver.py              # Persistance NDJSON, rotation gzip, métriques Prometheus
 ├── backup/
 │   ├── Dockerfile               # Image restic + rclone + cron
 │   ├── backup.sh                # Sauvegarde + rétention + check
@@ -219,11 +226,13 @@ minvault/
 │   └── grafana/                 # Dashboards provisionnés
 ├── scripts/
 │   ├── deploy.sh
+│   ├── rotate-credential.sh     # Rotation en place d'un credential de service
 │   └── smoke-test.sh
 ├── tests/                       # Tests de base (bash/pytest + boto3)
 ├── api/
 │   └── openapi.yaml             # Documentation OpenAPI (S3 + endpoints de service)
 ├── docs/
+│   ├── adr/                     # Décisions d'architecture (ADR-0001 à ADR-0003)
 │   ├── veille-technologique.pdf # Fiche de veille (2 pages)
 │   ├── architecture.png
 │   ├── runbook.md               # Procédures d'exploitation / incident
@@ -440,9 +449,11 @@ scrape_configs:
 ```
 
 **Alertes de base** (`monitoring/alerts.yml`) :
-- `MinioNodeDown` : un nœud ne répond plus depuis 2 min
-- `MinioDiskUsageHigh` : utilisation > 80 %
-- `BackupTooOld` : dernière sauvegarde réussie > 26 h
+- `MinIOInstanceDown` : un nœud ne répond plus depuis 2 min
+- `MinIOClusterCapacityLow` : capacité utilisable libre inférieure à 20 %
+- `MinIOBackupFailed` : la dernière sauvegarde a échoué (`minvault_backup_success == 0`)
+- `MinIOBackupStale` : dernière sauvegarde réussie > 26 h
+- `AuditJournalNearCap` : taille du journal d'audit > 900 000 000 octets pendant 5 min (`audit-receiver:9102/metrics`)
 
 > Les noms exacts des métriques dépendent de la version de MinIO (ex. `minio_cluster_capacity_usable_free_bytes`). Vérifiez-les depuis l'endpoint avant d'écrire vos règles.
 
@@ -450,14 +461,16 @@ scrape_configs:
 
 ## 14. 🛡️ Sécurité
 
-- 🔑 **Secrets** hors Git (`.env`, `.gitignore`) ; rotation documentée
-- 🔒 **TLS** obligatoire (Nginx) ; certificats Let's Encrypt en production
+- 🔑 **Secrets** hors Git (`.env`, `.gitignore`) ; analyse automatique via Gitleaks et Trivy (`.github/workflows/security.yml`)
+- 🔒 **TLS** obligatoire (Nginx, en-têtes de sécurité et TLS moderne) ; certificats Let's Encrypt en production
+- 🔐 **Chiffrement au repos (v1.1)** : `SSE-S3` activé par défaut sur tous les buckets du cluster et sur `minio-backup` via la clé maître `MINIO_KMS_SECRET_KEY` (approche *forward-only*, clé non rotative ; voir [`docs/adr/0001-sse-s3-static-key-forward-only.md`](docs/adr/0001-sse-s3-static-key-forward-only.md))
+- 🔄 **Rotation des credentials (v1.1)** : `./scripts/rotate-credential.sh <compte>` pour les 5 comptes de service (`app-docs`, `app-media`, `app-logs`, `auditeur`, `backup-agent`), avec mise à jour atomique de `.env` et recréation automatique du conteneur `backup` pour `backup-agent`. Sont hors périmètre : les comptes root, `RESTIC_PASSWORD` et `MINIO_KMS_SECRET_KEY` (voir [`docs/runbook.md`](docs/runbook.md) et [`docs/adr/0003-rotation-in-place-maintenance-window.md`](docs/adr/0003-rotation-in-place-maintenance-window.md))
 - 👤 **Moindre privilège** : un utilisateur = une politique minimale ; le root n'est utilisé que pour l'administration
 - 🚫 **Aucun accès anonyme** (`mc anonymous set none`)
-- 🧱 **Réseau Docker isolé** : seuls Nginx (et éventuellement Grafana) sont exposés
-- 🧾 **Journalisation** des accès (audit logs MinIO) *(optionnel)*
-- 🧊 **Immuabilité** des sauvegardes via Object Lock *(optionnel)*
-- 🧪 **Images figées** et analyse de vulnérabilités (ex. Trivy) *(optionnel)*
+- 🧱 **Réseau Docker isolé** : seuls Nginx (et éventuellement Grafana/Prometheus/API) sont exposés ; `audit-receiver` et `minio-backup` ne publient aucun port sur l'hôte
+- 🧾 **Journal d'audit interne (v1.1)** : le service `audit-receiver` collecte les webhooks S3 du cluster et de `minio-backup` dans `/var/log/audit/events.ndjson` (volume `audit-journal`, rotation quotidienne gzip, rétention 90 jours, plafond 1 GiB). Consultation via `docker compose exec audit-receiver tail -n 50 /var/log/audit/events.ndjson`. Limites assumées : livraison best-effort, stockage mono-hôte, journal non infalsifiable ([`docs/adr/0002-audit-trail-self-hosted-best-effort.md`](docs/adr/0002-audit-trail-self-hosted-best-effort.md))
+- 🧊 **Immuabilité** des sauvegardes via Object Lock en mode Compliance sur `backups-immutable`
+- 🧪 **Images figées** par digest et analyse de vulnérabilités (Trivy)
 - 📏 **Limitation de débit / taille** configurée dans Nginx
 
 ---
@@ -473,7 +486,13 @@ scrape_configs:
 | Sauvegarde | `tests/test_backup.*` | Snapshot créé et valide |
 | Restauration | `backup/restore-test.sh` | Checksums identiques après restauration |
 | Tolérance aux pannes | `tests/test_failover.*` | Arrêt d'un nœud → service toujours disponible |
+| Chiffrement SSE-S3 | `tests/test_sse.sh` | Chiffrement `AES256` par défaut sur cluster et `minio-backup` |
+| Object Lock (WORM) | `tests/test_object_lock.sh` | Refus de suppression d'un objet verrouillé sur `backups-immutable` |
+| Audit S3 | `tests/test_audit.sh` | Traçabilité `primary` / `backup` et persistance après redémarrage |
+| Rotation credentials | `tests/test_credential_rotation.sh` | Rejet de l'ancien secret, validation du nouveau et cycle `backup` pour les 5 comptes |
 | Supervision | `.github/workflows/v07-monitoring.yml` | 4 cibles MinIO, exporter backup, Grafana et règles chargées |
+| Forteresse v1.1 | `.github/workflows/v11-forteresse.yml` | Chaîne d'audit et rotation des 5 credentials de bout en bout |
+| Sécurité CI | `.github/workflows/security.yml` | Détection de secrets (Gitleaks) et vulnérabilités (Trivy) |
 
 Exécution du test de restauration v0.6 :
 
@@ -531,6 +550,8 @@ s3.put_object(Bucket="media", Key="hello.txt", Body=b"bonjour")
 - Un cluster sur **une seule machine** (Docker) protège des pannes de conteneurs/volumes, pas de la perte de l'hôte entier.
 - La sauvegarde « hors site » est **simulée** si tout tourne sur la même machine.
 - Les certificats auto-signés ne conviennent qu'au développement.
+- Le chiffrement SSE-S3 est *forward-only* (les objets antérieurs restent en clair jusqu'à réécriture manuelle) et la clé maître `MINIO_KMS_SECRET_KEY` n'est pas rotative.
+- Le journal d'audit interne (`audit-receiver`) repose sur une livraison *best-effort*, un stockage mono-hôte (`audit-journal`) et n'est pas infalsifiable (voir [`docs/runbook.md`](docs/runbook.md)).
 - Les fonctionnalités MinIO Community évoluent (certaines fonctions de la console ont été restreintes selon les versions) : consulter les notes de version.
 
 **Pistes**
