@@ -102,6 +102,7 @@ ensure_policy write-logs write-logs.json
 ensure_policy readonly-all readonly-all.json
 ensure_policy backup-readonly backup-readonly.json
 ensure_policy backup-immutable-write backup-immutable-write.json
+ensure_policy rw-portal rw-portal.json
 
 for bucket in documents media logs backups; do
   if [[ "$bucket" == "backups" ]]; then
