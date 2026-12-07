@@ -58,3 +58,23 @@ groups:
           description: >-
             Le journal d’audit occupe plus de 900 000 000 octets depuis
             5 minutes.
+
+      - alert: MinIOMirrorFailed
+        expr: minvault_mirror_success == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "La dernière réplication miroir MinVault a échoué"
+          description: "Le dernier run miroir indique success=0."
+
+      - alert: MinIOMirrorLagHigh
+        expr: time() - minvault_mirror_last_success_timestamp_seconds > 93600
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Retard de réplication miroir MinVault élevé"
+          description: >-
+            Aucune réplication miroir réussie n’a été enregistrée depuis
+            plus de 26 heures.
