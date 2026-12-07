@@ -1,0 +1,192 @@
+name: v1.2 mirror and failover
+
+on:
+  push:
+    branches: [manus]
+  pull_request:
+    branches: [manus]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mirror-failover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install MinIO client
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Authenticate against the GitHub API: unauthenticated calls from
+          # shared runner IPs hit the 60 req/h limit, which left MC_URL empty.
+          RELEASE_TAG="$(curl --fail --silent --show-error --retry 3 \
+            --retry-all-errors \
+            --header "Authorization: Bearer ${GH_TOKEN}" \
+            --header "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/minio/mc/releases/latest \
+            | jq -er '.tag_name')"
+          MC_BASE="https://github.com/minio/mc/releases/download"
+          MC_URL="${MC_BASE}/${RELEASE_TAG}/mc.linux-amd64.${RELEASE_TAG}"
+          curl --fail --silent --show-error --location --retry 3 \
+            --retry-all-errors \
+            --output /tmp/mc "$MC_URL"
+          chmod +x /tmp/mc
+          sudo mv /tmp/mc /usr/local/bin/mc
+
+      - name: Prepare test environment
+        run: |
+          {
+            echo "MINIO_ROOT_USER=minvault-admin"
+            echo "MINIO_ROOT_PASSWORD=$(openssl rand -hex 16)"
+            echo "MINIO_PROMETHEUS_AUTH_TYPE=public"
+            echo "MINIO_KMS_SECRET_KEY=minvault-sse:$(openssl rand -base64 32)"
+            echo "BACKUP_MINIO_ROOT_USER=backup-admin"
+            echo "BACKUP_MINIO_ROOT_PASSWORD=$(openssl rand -hex 16)"
+            echo "RESTIC_PASSWORD=$(openssl rand -hex 16)"
+            echo "BACKUP_AGENT_SECRET=$(openssl rand -hex 16)"
+            echo "APP_DOCS_SECRET=$(openssl rand -hex 16)"
+            echo "APP_MEDIA_SECRET=$(openssl rand -hex 16)"
+            echo "APP_LOGS_SECRET=$(openssl rand -hex 16)"
+            echo "AUDITOR_SECRET=$(openssl rand -hex 16)"
+            echo "GRAFANA_ADMIN_USER=admin"
+            echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 16)"
+            echo "MIRROR_ENDPOINT=http://minio-site-b:9000"
+            echo "MIRROR_PROVIDER=Minio"
+            echo "MIRROR_REGION=us-east-1"
+            echo "MIRROR_ACCESS_KEY=siteb-mirror-admin"
+            echo "MIRROR_SECRET_KEY=$(openssl rand -hex 16)"
+            echo "MIRROR_BUCKET_PREFIX=minvault"
+            echo "NGINX_HTTP_PORT=8080"
+            echo "NGINX_HTTPS_PORT=8443"
+            echo "MINIO_ENDPOINT=https://s3.localhost:8443"
+            echo "MC_INSECURE=1"
+            echo "PROMETHEUS_PORT=9090"
+            echo "GRAFANA_PORT=3000"
+          } > .env
+          printf '127.0.0.1 s3.localhost console.localhost\n' \
+            | sudo tee -a /etc/hosts
+          ./scripts/gen-certs.sh
+
+      - name: Start MinVault with site-b profile
+        run: docker compose --profile site-b up -d --build
+
+      - name: Wait for services and gateway
+        run: |
+          services=(
+            minio1 minio2 minio3 minio4
+            minio-backup minio-site-b
+            audit-receiver nginx
+            backup backup-exporter prometheus grafana
+          )
+          for attempt in {1..60}; do
+            all_ready=1
+            for svc in "${services[@]}"; do
+              cid="$(docker compose --profile site-b ps -q "$svc" || true)"
+              if [ -z "$cid" ]; then
+                all_ready=0
+                break
+              fi
+              state="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$cid" || true)"
+              if [ "$state" != "healthy" ] && [ "$state" != "running" ]; then
+                all_ready=0
+                break
+              fi
+            done
+            if [ "$all_ready" -eq 1 ] && \
+              curl --insecure --silent --fail \
+                https://s3.localhost:8443/minio/health/live >/dev/null && \
+              curl --silent --fail http://localhost:9090/-/ready >/dev/null; then
+              break
+            fi
+            if [ "$attempt" -eq 60 ]; then
+              echo "ERROR: stack with site-b profile not ready after 300s" >&2
+              exit 1
+            fi
+            sleep 5
+          done
+          set -a
+          . ./.env
+          set +a
+          mc --insecure alias set vault https://s3.localhost:8443 \
+            "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
+          cluster_ready=0
+          for attempt in {1..20}; do
+            if mc --insecure admin info --json vault 2>/dev/null \
+              | jq -e '(.info.servers | length == 4) and
+                  all(.info.servers[]; .state == "online")' \
+                >/dev/null 2>&1; then
+              cluster_ready=1
+              break
+            fi
+            sleep 3
+          done
+          if [ "$cluster_ready" -ne 1 ]; then
+            echo "ERROR: MinIO cluster nodes not all online after 60s" >&2
+            exit 1
+          fi
+
+      - name: Provision Site A buckets and users
+        env:
+          MINIO_ENDPOINT: https://s3.localhost:8443
+          MC_INSECURE: '1'
+        run: |
+          set -a
+          . ./.env
+          set +a
+          ./minio/init.sh
+
+      - name: Run mirror, failover, and restore E2E test
+        run: |
+          set -a
+          . ./.env
+          set +a
+          bash tests/test_mirror.sh | tee mirror-test.log
+          grep -qx 'RESULT: PASS' <(tail -n 1 mirror-test.log)
+
+      - name: Verify Prometheus mirror metrics and alert rules
+        run: |
+          mirror_ok=0
+          mirror_ts=0
+          for attempt in {1..24}; do
+            mirror_ok="$(curl --fail --silent --get \
+              http://localhost:9090/api/v1/query \
+              --data-urlencode 'query=minvault_mirror_success' \
+              | jq -r '.data.result[0].value[1] // "0"')"
+            mirror_ts="$(curl --fail --silent --get \
+              http://localhost:9090/api/v1/query \
+              --data-urlencode 'query=minvault_mirror_last_success_timestamp_seconds' \
+              | jq -r '.data.result[0].value[1] // "0"')"
+            if [ "$mirror_ok" = "1" ] && \
+              awk "BEGIN { exit !($mirror_ts > 0) }"; then
+              break
+            fi
+            sleep 5
+          done
+          test "$mirror_ok" = "1"
+          awk "BEGIN { exit !($mirror_ts > 0) }"
+          curl --fail --silent \
+            'http://localhost:9090/api/v1/rules?type=alert' \
+            | jq -e '.data.groups[].rules[]
+              | select(.name == "MinIOMirrorFailed")'
+          curl --fail --silent \
+            'http://localhost:9090/api/v1/rules?type=alert' \
+            | jq -e '.data.groups[].rules[]
+              | select(.name == "MinIOMirrorLagHigh")'
+
+      - name: Collect failure diagnostics
+        if: failure()
+        run: |
+          docker compose --profile site-b ps || true
+          docker compose --profile site-b logs --no-color --tail=80 \
+            backup minio-site-b backup-exporter minio1 || true
+
+      - name: Cleanup
+        if: always()
+        run: |
+          [ -f .env ] || cp .env.example .env
+          docker compose --profile site-b down -v
