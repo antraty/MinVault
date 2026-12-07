@@ -79,8 +79,10 @@ jobs:
       - name: Run complete functional suite
         run: make test
 
-      - name: Validate OpenAPI file exists
-        run: test -s api/openapi.yaml
+      - name: Validate OpenAPI files exist
+        run: |
+          test -s api/openapi.yaml
+          test -s docs/openapi-s3.yaml
 
       - name: Cleanup
         if: always()

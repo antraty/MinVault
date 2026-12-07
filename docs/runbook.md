@@ -170,6 +170,7 @@ La rotation remplace en place le secret d'un credential de service avec une cour
 | `app-logs` | `APP_LOGS_SECRET` | Aucun dans la pile avant v1.3 |
 | `auditeur` | `AUDITOR_SECRET` | Aucun dans la pile avant v1.3 |
 | `backup-agent` | `BACKUP_AGENT_SECRET` | Service `backup` (recréé automatiquement) |
+| `app-portal` | `APP_PORTAL_SECRET` | Service `api` (recréé automatiquement) |
 
 ### Procédure opérateur
 

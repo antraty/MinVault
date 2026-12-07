@@ -58,6 +58,16 @@ _Avoid_: rotation de clé, changement de mot de passe, renouvellement
 Couple identifiant/secret d'un compte non-root dédié à une application ou à un agent.
 _Avoid_: clé d'API, token, compte applicatif
 
+## Portail
+
+**URL pré-signée** :
+Lien HTTP temporaire signé en SigV4 pour l'hôte public (`PORTAL_PUBLIC_S3_ENDPOINT`), permettant un téléchargement direct depuis MinIO sans transiter par l'API.
+_Avoid_: lien public permanent, jeton de session
+
+**Restauration non destructive** :
+Copie d'une version antérieure d'un objet vers la clé courante afin de créer une nouvelle version sans supprimer l'historique existant.
+_Avoid_: rollback destructif, écrasement sans version
+
 **Consommateur** :
 Service qui détient un credential de service et doit être redémarré après sa rotation.
 _Avoid_: client, utilisateur, application

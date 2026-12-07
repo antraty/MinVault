@@ -60,6 +60,7 @@ def create_app(
         title="MinVault Portal API",
         description="Portail applicatif de MinVault (v1.3).",
         version="1.3.0",
+        servers=[{"url": cfg.public_url, "description": "Portail HTTPS"}],
     )
     app.state.settings = cfg
     app.state.metrics = metrics
@@ -86,7 +87,12 @@ def create_app(
                     status=str(status_code),
                 ).inc()
 
-    @app.get("/health", tags=["Health"], summary="Sonde de vie du portail")
+    @app.get(
+        "/health",
+        tags=["Health"],
+        summary="Sonde de vie du portail",
+        openapi_extra={"security": []},
+    )
     def health() -> dict[str, str]:
         return {"status": "ok"}
 

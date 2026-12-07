@@ -62,7 +62,7 @@ jobs:
       - name: OpenAPI lint
         run: |
           docker run --rm -v "$PWD:/work" redocly/cli:latest \
-            lint /work/api/openapi.yaml
+            lint /work/api/openapi.yaml /work/docs/openapi-s3.yaml
 
       - name: Local script and JSON checks
         run: |
@@ -85,3 +85,9 @@ jobs:
       - name: Run portal unit tests
         working-directory: api
         run: python -m pytest
+
+      - name: Check portal OpenAPI drift
+        working-directory: api
+        run: |
+          python -m portal.export_openapi > /tmp/portal-openapi.yaml
+          diff -u openapi.yaml /tmp/portal-openapi.yaml

@@ -1,0 +1,144 @@
+name: v1.3 portal integration
+
+on:
+  push:
+    branches: [manus]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portal-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MinIO client
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL \
+            https://dl.min.io/client/mc/release/linux-amd64/mc \
+            -o "$HOME/.local/bin/mc"
+          chmod +x "$HOME/.local/bin/mc"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Prepare test environment
+        run: |
+          {
+            echo "MINIO_ROOT_USER=minvault-admin"
+            echo "MINIO_ROOT_PASSWORD=$(openssl rand -hex 16)"
+            echo "MINIO_PROMETHEUS_AUTH_TYPE=public"
+            echo "MINIO_KMS_SECRET_KEY=minvault-sse:$(openssl rand -base64 32)"
+            echo "BACKUP_MINIO_ROOT_USER=backup-admin"
+            echo "BACKUP_MINIO_ROOT_PASSWORD=$(openssl rand -hex 16)"
+            echo "RESTIC_PASSWORD=$(openssl rand -hex 16)"
+            echo "BACKUP_AGENT_SECRET=$(openssl rand -hex 16)"
+            echo "APP_DOCS_SECRET=$(openssl rand -hex 16)"
+            echo "APP_MEDIA_SECRET=$(openssl rand -hex 16)"
+            echo "APP_LOGS_SECRET=$(openssl rand -hex 16)"
+            echo "AUDITOR_SECRET=$(openssl rand -hex 16)"
+            echo "APP_PORTAL_SECRET=$(openssl rand -hex 16)"
+            echo "PORTAL_USER=portal"
+            echo "PORTAL_PASSWORD=$(openssl rand -hex 16)"
+            echo "PORTAL_PUBLIC_S3_ENDPOINT=https://s3.localhost:8443"
+            echo "PORTAL_PUBLIC_URL=https://portal.localhost:8443"
+            echo "PORTAL_ALLOWED_BUCKETS=\"documents media\""
+            echo "PORTAL_MAX_UPLOAD_BYTES=104857600"
+            echo "GRAFANA_ADMIN_USER=admin"
+            echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 16)"
+            echo "NGINX_HTTP_PORT=8080"
+            echo "NGINX_HTTPS_PORT=8443"
+            echo "MINIO_ENDPOINT=https://s3.localhost:8443"
+            echo "MC_INSECURE=1"
+            echo "PROMETHEUS_PORT=9090"
+            echo "GRAFANA_PORT=3000"
+          } > .env
+          printf '127.0.0.1 s3.localhost console.localhost portal.localhost\n' \
+            | sudo tee -a /etc/hosts
+          ./scripts/gen-certs.sh
+
+      - name: Start MinVault stack
+        run: docker compose up -d --build
+
+      - name: Wait for HTTPS gateway and portal
+        run: |
+          for attempt in {1..60}; do
+            if curl --insecure --silent --fail \
+              https://s3.localhost:8443/minio/health/live >/dev/null && \
+              curl --insecure --silent --fail \
+              https://portal.localhost:8443/health >/dev/null; then
+              exit 0
+            fi
+            sleep 5
+          done
+          docker compose ps
+          docker compose logs --tail=100 nginx api minio1
+          exit 1
+
+      - name: Provision buckets and service accounts
+        env:
+          MINIO_ENDPOINT: https://s3.localhost:8443
+          MC_INSECURE: '1'
+        run: |
+          set -a
+          . ./.env
+          set +a
+          ./minio/init.sh
+
+      - name: Run portal E2E test
+        run: |
+          bash tests/test_portal.sh | tee portal-test.log
+          grep -qx 'RESULT: PASS' <(tail -n 1 portal-test.log)
+
+      - name: Verify app-portal credential rotation
+        env:
+          ALLOW_CREDENTIAL_ROTATION: '1'
+        run: |
+          ./scripts/rotate-credential.sh app-portal
+          for attempt in {1..30}; do
+            if curl --insecure --silent --fail \
+              https://portal.localhost:8443/health >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          bash tests/test_portal.sh | tee portal-after-rotation.log
+          grep -qx 'RESULT: PASS' <(tail -n 1 portal-after-rotation.log)
+
+      - name: Verify Prometheus portal target and alert rules
+        run: |
+          portal_up=0
+          for attempt in {1..24}; do
+            portal_up="$(curl --fail --silent --get \
+              http://localhost:9090/api/v1/query \
+              --data-urlencode 'query=up{job="portal"}' \
+              | jq -r '.data.result[0].value[1] // "0"')"
+            if [ "$portal_up" = "1" ]; then
+              break
+            fi
+            sleep 5
+          done
+          test "$portal_up" = "1"
+          curl --fail --silent \
+            'http://localhost:9090/api/v1/rules?type=alert' \
+            | jq -e '.data.groups[].rules[]
+              | select(.name == "MinIOPortalDown")'
+          curl --fail --silent \
+            'http://localhost:9090/api/v1/rules?type=alert' \
+            | jq -e '.data.groups[].rules[]
+              | select(.name == "MinIOPortalErrorRateHigh")'
+
+      - name: Collect failure diagnostics
+        if: failure()
+        run: |
+          docker compose ps || true
+          docker compose logs --no-color --tail=100 \
+            api nginx prometheus minio1 || true
+
+      - name: Cleanup
+        if: always()
+        run: |
+          [ -f .env ] || cp .env.example .env
+          docker compose down -v
