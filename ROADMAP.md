@@ -28,7 +28,7 @@ MinIO   + HA     TLS      sécurisées planifiée testée  sion     stable   ava
 | v0.8 | Qualite | Tests, CI, documentation API | important | fait |
 | v1.0 | Stable | Premiere version complete | indispensable | fait |
 | v1.1 | Forteresse | Securite avancee | bonus | ✅ fait |
-| v1.2 | Miroir | Replication hors site | bonus | a faire |
+| v1.2 | Miroir | Replication hors site | bonus | ✅ fait |
 | v1.3 | Portail | Service applicatif FastAPI | bonus | a faire |
 | v2.0 | Cloud native | Kubernetes / IaC / SSO | bonus | a faire |
 
@@ -259,18 +259,25 @@ MinIO   + HA     TLS      sécurisées planifiée testée  sion     stable   ava
 
 ## 🟢 v1.2 — Miroir : réplication et copie hors site
 
-**Fonctionnalités possibles**
-- **Réplication de buckets** vers un second cluster
-- Sauvegarde externe via rclone vers un cloud (Backblaze B2, Wasabi…)
-- Application réelle de la stratégie **3-2-1**
-- Test de basculement (*failover*) entre sites
-- Alerte en cas de retard de réplication
+**Statut :** ✅ Terminé
 
-**Implémenté et testé :** copie rclone non destructive de `documents`, `media` et `logs` vers une cible configurable, avec vérification d'intégrité et test de conservation d'une copie après suppression à la source.
+**Fonctionnalités livrées**
+- **Moteur miroir autonome (`backup/mirror.sh`)** : découplé de `backup.sh` (verrou dédié, appel automatique en fin de sauvegarde quotidienne après validation du statut `restic`, exécution à la demande, planification séparée optionnelle via `MIRROR_CRON`, sortie `0` en no-op si `MIRROR_ENDPOINT` est vide)
+- **Support multi-cibles S3 (`rclone`)** : `MIRROR_PROVIDER`, `MIRROR_REGION`, `MIRROR_BUCKETS` et identifiants dédiés `MIRROR_ACCESS_KEY` / `MIRROR_SECRET_KEY` pour un second MinIO (Site B), Backblaze B2 (S3-compatible) ou Wasabi
+- **Résilience aux échecs partiels et observabilité** : poursuite sur tous les buckets configurés, statut `/status/last_mirror.prom` relayé par `backup-exporter` (omis si absent pour éviter tout faux positif), conservation de `minvault_mirror_last_success_timestamp_seconds` en cas d'erreur, alertes `MinIOMirrorFailed` et `MinIOMirrorLagHigh` dans `monitoring/alerts.yml`
+- **Simulation Site B, test de basculement et restauration** : profil Compose optionnel `site-b` (`minio-site-b`), scénario E2E `tests/test_mirror.sh` et workflow CI `.github/workflows/v12-miroir.yml`
+- **Documentation stratégie 3-2-1** : matrice 3-2-1, exemples `.env.example` (Site B MinIO, Backblaze B2, Wasabi), rappels SSE/TLS/`restic` et procédure de bascule/restauration dans `docs/runbook.md`
 
-**Limite actuelle :** par défaut la cible est `minio-backup` sur le même hôte. Configurer `MIRROR_ENDPOINT`, `MIRROR_ACCESS_KEY` et `MIRROR_SECRET_KEY` vers un autre site avant d'affirmer que la stratégie 3-2-1 ou le sinistre total intersite est validé.
+**Implémenté et testé dans ce dépôt :**
+- Découplage miroir, gestion des échecs partiels et métriques `/status/last_mirror.prom` (`backup/mirror.sh`, `backup/backup.sh`, `backup/entrypoint.sh`).
+- Exposition conditionnelle dans `monitoring/backup-exporter/exporter.py` et règles `MinIOMirrorFailed` / `MinIOMirrorLagHigh` dans `monitoring/alerts.yml`.
+- Service optionnel `minio-site-b` (profil Compose `site-b`), test E2E de réplication, conservation après suppression, failover total Site A et restauration vérifiée par SHA-256 (`tests/test_mirror.sh`), plus workflow CI `.github/workflows/v12-miroir.yml`.
 
-**Critère de validation :** un objet écrit sur le site A apparaît sur le site B ; restauration possible depuis le site B.
+**Critères de validation :**
+- [x] Un objet écrit sur Site A (chiffré SSE-S3) est répliqué sur Site B et reste lisible avec son empreinte SHA-256 lorsque les 4 nœuds de Site A sont arrêtés (`tests/test_mirror.sh`).
+- [x] La suppression d'un objet sur Site A préserve sa copie sur Site B après un nouveau cycle miroir (`tests/test_mirror.sh`).
+- [x] Après redémarrage et retour en santé de Site A et Nginx, les objets sont restaurés depuis Site B avec contrôle SHA-256 et SSE-S3 (`tests/test_mirror.sh`).
+- [x] Prometheus expose `minvault_mirror_success`, `minvault_mirror_last_success_timestamp_seconds` et charge `MinIOMirrorFailed` et `MinIOMirrorLagHigh` (`.github/workflows/v12-miroir.yml`).
 
 ---
 
@@ -342,5 +349,6 @@ MinIO mono-nœud ─▶ Cluster ─▶ Nginx/TLS ─▶ Politiques & versionnage
 | v0.8 | 2026-11-19 | Makefile, suite de tests reproductibles, CI ShellCheck/yamllint/Hadolint/Compose/OpenAPI et contrat OpenAPI 3 validés par GitHub Actions. |
 | v1.0 | _à compléter_ | |
 | v1.1 | 2026-12-07 | Forteresse : Object Lock Compliance, chiffrement SSE-S3 par défaut (cluster + `minio-backup`), récepteur d'audit interne (`audit-receiver`) avec métriques/alerte Prometheus, rotation des 5 credentials de service, scans Gitleaks/Trivy et CI bout en bout. |
+| v1.2 | 2026-12-07 | Miroir : script miroir autonome (`backup/mirror.sh`) multi-cibles S3 avec gestion des échecs partiels, métriques/alertes Prometheus (`MinIOMirrorFailed`, `MinIOMirrorLagHigh`), profil Compose `site-b`, test E2E de failover/restauration (`tests/test_mirror.sh`), workflow CI `v12-miroir.yml` et documentation 3-2-1. |
 
 > 💡 Chaque version doit correspondre à un **tag Git** (`v0.1.0`, `v0.2.0`…) et à une entrée dans un fichier `CHANGELOG.md` (format *Keep a Changelog*).

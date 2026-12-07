@@ -272,20 +272,94 @@ docker compose run --rm backup restic check
 
 La première exécution initialise le dépôt. Les exécutions suivantes sont incrémentales grâce à la déduplication restic.
 
-### Miroir de réplication v1.2
+## Miroir de réplication et stratégie 3-2-1 (v1.2)
 
-À chaque sauvegarde, rclone lit les buckets sources avec l'alias `vault` (utilisateur `backup-agent`) et copie vers les buckets `minvault-documents`, `minvault-media` et `minvault-logs` de `minio-backup` (alias `remote`). La commande `copy` ne propage pas les suppressions de la source. La cible MinIO est distincte du cluster principal, mais si elle est hébergée sur la même machine, elle ne constitue pas un véritable site hors site ni une stratégie 3-2-1 complète.
+Le script autonome `/usr/local/bin/mirror.sh` (exécuté automatiquement à la fin de `backup.sh` et appelable à la demande) lit les buckets `MIRROR_BUCKETS` (`documents media logs` par défaut) sur Site A via le `Credential de service` `backup-agent` (alias `vault`) et les copie de façon non destructive (`rclone copy --fast-list --checksum`) vers `${MIRROR_BUCKET_PREFIX}-<bucket>` sur la cible configurée (alias `remote`). Les suppressions sur Site A ne sont jamais propagées vers le miroir.
 
-Après une sauvegarde, contrôler la copie :
+Pour désactiver le miroir sans toucher au dépôt `restic`, définir `MIRROR_ENDPOINT=` (valeur vide) dans `.env` : `mirror.sh` sort alors immédiatement avec le code `0` sans écrire de statut miroir.
+
+### Matrice de la stratégie 3-2-1
+
+| Copie | Emplacement | Mécanisme | Chiffrement / Protection |
+|---|---|---|---|
+| **Copie 1 (primaire)** | Cluster Site A (`minio1..4`, erasure coding) | Écriture applicative HTTPS/TLS via Nginx | SSE-S3 (`Clé maître SSE`) + versionnage + Object Lock Compliance sur `backups-immutable` |
+| **Copie 2 (sauvegarde locale indépendante)** | Instance `minio-backup` (`restic-repo`) | `rclone sync` + `restic` incrémental quotidien | Chiffrement client `restic` (`RESTIC_PASSWORD`) + SSE-S3 `minio-backup` |
+| **Copie 3 (hors site / Site B)** | Cible S3 externe (MinIO Site B, Backblaze B2, Wasabi) | `mirror.sh` (`rclone copy` non destructif) | TLS en transit ; chiffrement à destination selon politique du fournisseur |
+
+> Si `MIRROR_ENDPOINT` reste sur `http://minio-backup:9000` (valeur par défaut locale), la copie 3 partage le même hôte que la copie 2 : configurer un site distant indépendant avant de déclarer la règle 3-2-1 satisfaite en production.
+
+### Paramétrage des cibles S3 externes
+
+| Cible | `MIRROR_PROVIDER` | `MIRROR_REGION` (exemple) | `MIRROR_ENDPOINT` (exemple) |
+|---|---|---|---|
+| **MinIO Site B** | `Minio` | `us-east-1` | `https://s3-site-b.exemple.net` |
+| **Backblaze B2 (S3)** | `Other` | `eu-central-003` | `https://s3.eu-central-003.backblazeb2.com` |
+| **Wasabi** | `Wasabi` | `eu-central-1` | `https://s3.eu-central-1.wasabisys.com` |
+
+**Rappel chiffrement (SSE-S3, TLS et `restic`) :** les objets protégés en SSE-S3 sur Site A sont déchiffrés à la lecture par MinIO (`backup-agent`), transitent chiffrés par **TLS** vers la cible `MIRROR_ENDPOINT`, puis sont stockés selon la politique de chiffrement configurée sur le bucket distant (activer le chiffrement par défaut côté fournisseur pour B2, Wasabi ou Site B ; la `Clé maître SSE` de Site A n'est pas exportée). À l'inverse, le dépôt `restic` reste chiffré de bout en bout côté client par `RESTIC_PASSWORD`.
+
+### Exploitation, contrôle d'intégrité et alertes
+
+Exécuter un cycle miroir à la demande ou vérifier la parité avec Site A :
 
 ```bash
+docker compose exec -T backup /usr/local/bin/mirror.sh
 for bucket in documents media logs; do
-  docker compose run --rm backup rclone check \
-    "vault:$bucket" "remote:minvault-$bucket" --one-way
+  docker compose exec -T backup rclone check \
+    "vault:$bucket" "remote:${MIRROR_BUCKET_PREFIX:-minvault}-$bucket" --one-way
 done
 ```
 
-Le miroir est une copie de disponibilité, pas le dépôt restic chiffré. Pour obtenir une copie hors site réelle, définir une cible distante indépendante et protégée (réseau, identifiants et stockage dédiés) avant de déclarer la stratégie 3-2-1 satisfaite.
+Pour planifier le miroir à une cadence distincte de `BACKUP_CRON`, renseigner `MIRROR_CRON` dans `.env` (vide par défaut afin d'éviter tout chevauchement).
+
+Supervision exposée par `backup-exporter` (`/status/last_mirror.prom`, omis si le miroir n'a jamais tourné) :
+
+- `minvault_mirror_success` (`1` si tous les buckets ont réussi, `0` si au moins un bucket échoue) ;
+- `minvault_mirror_last_success_timestamp_seconds` (horodatage du dernier run complet sans erreur, conservé en cas d'échec partiel) ;
+- `minvault_mirror_duration_seconds` (durée de la dernière exécution).
+
+Alertes associées dans `monitoring/alerts.yml` :
+- **`MinIOMirrorFailed`** (`critical`, `5m`) : `minvault_mirror_success == 0` ;
+- **`MinIOMirrorLagHigh`** (`warning`, `10m`) : aucune réplication complète réussie depuis plus de 26 heures (`> 93600` s).
+
+### Procédure de bascule (failover) et restauration depuis Site B
+
+En cas de sinistre sur Site A (ou pour valider le scénario avec le profil Compose `--profile site-b` et `bash tests/test_mirror.sh`) :
+
+1. **Vérifier les données disponibles sur Site B** (directement depuis le réseau Compose ou via l'endpoint S3 distant) :
+
+```bash
+docker compose exec -T backup rclone lsf "remote:${MIRROR_BUCKET_PREFIX:-minvault}-documents"
+```
+
+2. **Rétablir ou reconstruire Site A** puis attendre que les quatre nœuds MinIO et la passerelle Nginx soient à nouveau sains et en quorum :
+
+```bash
+docker compose start minio1 minio2 minio3 minio4
+curl --insecure --fail https://s3.localhost:8443/minio/health/live
+mc --insecure admin info vault
+./minio/init.sh
+```
+
+3. **Restaurer les buckets depuis Site B vers Site A** (l'écriture sur Site A réapplique le chiffrement SSE-S3 par défaut et le versionnage) :
+
+```bash
+for bucket in documents media logs; do
+  docker compose exec -T backup rclone copy \
+    "remote:${MIRROR_BUCKET_PREFIX:-minvault}-$bucket" "vault:$bucket" \
+    --fast-list --checksum
+done
+```
+
+4. **Contrôler l'intégrité après restauration** :
+
+```bash
+for bucket in documents media logs; do
+  docker compose exec -T backup rclone check \
+    "vault:$bucket" "remote:${MIRROR_BUCKET_PREFIX:-minvault}-$bucket" --one-way
+done
+bash tests/test_mirror.sh
+```
 
 ## Supervision v0.7
 
