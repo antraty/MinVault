@@ -72,7 +72,8 @@ RPO_SECONDS=$((BACKUP_FINISHED_AT - WITNESS_CREATED_AT))
 
 printf 'Destruction contrôlée des données témoins sur la source\n'
 rclone --config "$TEST_RCLONE_CONFIG" delete "test:documents/$PREFIX"
-if rclone --config "$TEST_RCLONE_CONFIG" lsf "test:documents/$PREFIX" | grep -q .; then
+remaining_objects="$(rclone --config "$TEST_RCLONE_CONFIG" lsf "test:documents/$PREFIX")"
+if grep -q . <<<"$remaining_objects"; then
   printf "Erreur: les témoins n'ont pas été supprimés de la source.\n" >&2
   exit 1
 fi

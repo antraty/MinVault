@@ -17,10 +17,12 @@ grep -Eiq '^location: https://s3\.localhost|^location: https://s3\.localhost/' /
 printf 'OK: HTTP redirige vers HTTPS\n'
 
 printf 'Vérification de la santé du gateway sur %s\n' "$https_base"
-curl --fail --silent --show-error --insecure "$https_base/healthz" | grep -qx 'ok'
+health_body="$(curl --fail --silent --show-error --insecure "$https_base/healthz")"
+grep -qx 'ok' <<<"$health_body"
 printf 'OK: gateway HTTPS accessible\n'
 
 for service in minio1 minio2 minio3 minio4 nginx; do
-  docker compose ps --status running --services | grep -qx "$service"
+  running_services="$(docker compose ps --status running --services)"
+  grep -qx "$service" <<<"$running_services"
   printf "OK: service %s en cours d'exécution\n" "$service"
 done

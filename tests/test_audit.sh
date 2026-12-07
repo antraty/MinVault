@@ -165,10 +165,11 @@ snapshot_events() {
 }
 
 assert_events_persisted() {
-  local object="$1" source="$2" snapshot="$3" line
+  local object="$1" source="$2" snapshot="$3" line journal_output
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
-    journal_lines "$object" | grep -Fqx -- "$line" ||
+    journal_output="$(journal_lines "$object")"
+    grep -Fqx -- "$line" <<<"$journal_output" ||
       fail "un événement $source pour $object a disparu après le redémarrage du récepteur"
   done <"$snapshot"
 }
