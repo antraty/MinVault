@@ -7,9 +7,19 @@ Le format suit les principes de [Keep a Changelog](https://keepachangelog.com/fr
 ## [1.3.0] - 2026-11-19
 
 ### Ajouté
-- **v1.1 (Forteresse)** : Durcissement Nginx, Object Lock sur `backups-immutable`, scans Gitleaks et Trivy.
+- **v1.1 (Forteresse)** : Durcissement Nginx, Object Lock sur `backups-immutable`, chiffrement SSE-S3 par défaut, récepteur d'audit interne, rotation des credentials de service, scans Gitleaks et Trivy.
 - **v1.2 (Miroir)** : Alias rclone source et copie non destructive vers des buckets miroir sur `minio-backup`, avec contrôle d'intégrité.
 - **v1.3 (Portail)** : Service applicatif FastAPI (`api/app.py`, `api/Dockerfile`) proposant une interface Web/Swagger pour la gestion des buckets, le téléchargement, l'envoi et la génération d'URL pré-signées.
+
+## [1.1.0] - 2026-12-07 — « Forteresse »
+
+### Ajouté
+- **Chiffrement au repos SSE-S3 par défaut** : clé maître statique `MINIO_KMS_SECRET_KEY` partagée entre les quatre nœuds du cluster et `minio-backup`, validation au démarrage Compose et dans `minio/init.sh`, activation par défaut sur tous les buckets (cluster, `restic-repo` et buckets miroir), approche *forward-only* et test dédié (`tests/test_sse.sh`, `docs/adr/0001-sse-s3-static-key-forward-only.md`).
+- **Récepteur d'audit interne (`audit-receiver`)** : service interne dédié (`audit/receiver.py`, `audit/Dockerfile`) collectant les webhooks S3 du cluster (`source=primary`) et de `minio-backup` (`source=backup`) dans `/var/log/audit/events.ndjson` sur le volume `audit-journal`, avec rotation quotidienne compressée (gzip), rétention 90 jours et plafond 1 GiB (`docs/adr/0002-audit-trail-self-hosted-best-effort.md`).
+- **Supervision du journal d'audit** : exposition de `/health` et `/metrics` (`audit_events_total`, `audit_webhook_errors_total`, `audit_journal_bytes`), collecte Prometheus (`job_name: audit`) et règle d'alerte `AuditJournalNearCap` dans `monitoring/alerts.yml`.
+- **Rotation des credentials de service** : script opérateur `scripts/rotate-credential.sh` et module partagé `minio/service-accounts.sh` prenant en charge `app-docs`, `app-media`, `app-logs`, `auditeur` et `backup-agent` avec verrou exclusif, mise à jour atomique de `.env`, recréation automatique du conteneur `backup` pour `backup-agent`, et exclusion explicite des comptes root, `RESTIC_PASSWORD` et `MINIO_KMS_SECRET_KEY` (`docs/adr/0003-rotation-in-place-maintenance-window.md`).
+- **Tests bout en bout et CI dédiée** : tests `tests/test_audit.sh` et `tests/test_credential_rotation.sh`, et workflow GitHub Actions `.github/workflows/v11-forteresse.yml` validant l'audit et la rotation des cinq comptes de service.
+- **Documentation** : procédures d'exploitation du journal d'audit (dont les trois limites architecturales) et de rotation des credentials dans `docs/runbook.md`, mise à jour de `README.md`, `ROADMAP.md`, `GLOSSARY.md` et ajout des ADR `0001` à `0003`.
 
 ## [Non publié]
 

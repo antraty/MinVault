@@ -23,3 +23,5 @@ data/
 __pycache__/
 *.pyc
 .agents/
+.scratch/
+.antigravity/

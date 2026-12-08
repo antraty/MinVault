@@ -6,6 +6,7 @@ cd "$ROOT_DIR"
 
 export PATH="${HOME}/.local/bin:${PATH}"
 set -a
+# shellcheck source=/dev/null
 source .env
 set +a
 export MINIO_ROOT_USER MINIO_ROOT_PASSWORD APP_DOCS_SECRET APP_MEDIA_SECRET
@@ -19,6 +20,7 @@ export NGINX_HTTPS_PORT="${NGINX_HTTPS_PORT:-443}"
 ./tests/test_policies.sh
 ./tests/test_anonymous.sh
 ./tests/test_versioning.sh
+bash ./tests/test_sse.sh
 bash ./tests/test_object_lock.sh
 
 docker compose run --rm backup /usr/local/bin/backup.sh

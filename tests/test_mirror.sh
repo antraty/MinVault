@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# shellcheck source=SCRIPTDIR/lib.sh
 source "$(dirname "$0")/lib.sh"
 mc_setup_aliases
 
@@ -10,9 +11,10 @@ docker compose run --rm backup rclone copy \
   "vault:documents/$object" "remote:${MIRROR_BUCKET_PREFIX:-minvault}-documents/"
 mc "${MC_FLAGS[@]}" rm "docs-user/documents/$object" >/dev/null
 
-if ! docker compose run --rm backup rclone cat \
-  "remote:${MIRROR_BUCKET_PREFIX:-minvault}-documents/$object" |
-  grep -Fxq 'MinVault mirror verification'; then
+if ! grep -Fxq 'MinVault mirror verification' < <(
+  docker compose run --rm backup rclone cat \
+    "remote:${MIRROR_BUCKET_PREFIX:-minvault}-documents/$object"
+); then
   rm -f "/tmp/$object"
   fail 'le témoin est absent du miroir après suppression sur la source'
 fi

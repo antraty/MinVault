@@ -11,6 +11,7 @@ find backup minio scripts tests monitoring/backup-exporter -type f \( -name '*.s
         *.py) python3 -m py_compile "$file" ;;
       esac
     done
+python3 -m py_compile audit/receiver.py
 python3 - <<'PY'
 import json
 json.load(open('monitoring/grafana/dashboards/minvault-overview.json'))

@@ -27,7 +27,7 @@ MinIO   + HA     TLS      sécurisées planifiée testée  sion     stable   ava
 | v0.7 | Vigie | Supervision Prometheus / Grafana | important | fait |
 | v0.8 | Qualite | Tests, CI, documentation API | important | fait |
 | v1.0 | Stable | Premiere version complete | indispensable | fait |
-| v1.1 | Forteresse | Securite avancee | bonus | en cours |
+| v1.1 | Forteresse | Securite avancee | bonus | ✅ fait |
 | v1.2 | Miroir | Replication hors site | bonus | a faire |
 | v1.3 | Portail | Service applicatif FastAPI | bonus | a faire |
 | v2.0 | Cloud native | Kubernetes / IaC / SSO | bonus | a faire |
@@ -221,24 +221,39 @@ MinIO   + HA     TLS      sécurisées planifiée testée  sion     stable   ava
 
 **Critère de validation :** un tiers déploie le projet en moins de 15 minutes à partir du README.
 
+**Jalon rouvert.** Trois éléments restent à valider :
+
+- Tag Git `v1.0.0` pointant vers un commit précis de `manus`.
+- Release GitHub `v1.0.0` avec les notes du changelog.
+- Déploiement sur un environnement vierge en moins de 15 minutes par une personne extérieure à l'équipe, en suivant uniquement le README.
+
 ---
 
 ## 🟢 v1.1 — Forteresse : sécurité avancée
 
-**Fonctionnalités possibles**
-- **Object Lock** (WORM) sur `backups` : protection contre la suppression et les ransomwares
-- **Chiffrement au repos** (SSE-S3 / SSE-KMS)
-- **Journaux d'audit** des accès MinIO
-- Rotation automatisée des clés d'accès
-- Analyse des images Docker (Trivy) dans la CI
-- Détection de secrets (gitleaks) dans la CI
-- Durcissement Nginx (en-têtes de sécurité, TLS moderne)
+**Statut :** ✅ Terminé
 
-**Implémenté et testé dans ce dépôt :** bucket `backups-immutable` avec rétention Compliance par défaut, test de suppression d'une version verrouillée, analyse Gitleaks/Trivy en CI, en-têtes et paramètres TLS Nginx. Le dépôt restic est également chiffré par sa phrase secrète.
+**Fonctionnalités livrées**
+- **Object Lock** (WORM) en mode Compliance sur `backups-immutable` : protection contre la suppression et les ransomwares
+- **Chiffrement au repos** (`SSE-S3`) par défaut sur tous les buckets du cluster et `minio-backup`, avec clé maître statique `MINIO_KMS_SECRET_KEY` en *forward-only*
+- **Journal d'audit interne** (`audit-receiver`) pour les accès S3 du cluster et de `minio-backup`, avec rotation quotidienne gzip, rétention 90 jours, plafond 1 GiB, métriques Prometheus et alerte `AuditJournalNearCap`
+- **Rotation en place des credentials de service** (`scripts/rotate-credential.sh`) pour les 5 comptes (`app-docs`, `app-media`, `app-logs`, `auditeur`, `backup-agent`) avec mise à jour atomique de `.env`
+- **Analyse des images Docker** (Trivy) et **détection de secrets** (Gitleaks) dans la CI (`.github/workflows/security.yml`)
+- **Durcissement Nginx** (en-têtes de sécurité, TLS moderne) et dépôt restic chiffré
 
-**À terminer avant de déclarer le jalon complet :** chiffrement SSE côté MinIO, journalisation d'audit durable des événements S3 et procédure automatisée de rotation des clés. Les secrets fournis à la rotation doivent rester gérés par l'opérateur (aucune rotation ne peut changer une clé sans synchroniser les consommateurs).
+**Implémenté et testé dans ce dépôt :**
+- Bucket `backups-immutable` avec rétention Compliance par défaut (`tests/test_object_lock.sh`).
+- Chiffrement SSE-S3 par défaut validé sur le cluster et `minio-backup` (`tests/test_sse.sh`, `docs/adr/0001-sse-s3-static-key-forward-only.md`).
+- Récepteur d'audit interne `audit-receiver` validé de bout en bout avec persistance après redémarrage (`tests/test_audit.sh`, `docs/adr/0002-audit-trail-self-hosted-best-effort.md`).
+- Rotation des 5 credentials de service validée en CI avec rejet explicite de l'ancien secret, acceptation du nouveau via S3 et cycle `backup` réussi (`tests/test_credential_rotation.sh`, `docs/adr/0003-rotation-in-place-maintenance-window.md`).
+- Durcissement Nginx, scans Gitleaks/Trivy et workflow `.github/workflows/v11-forteresse.yml` au vert.
 
-**Critère de validation :** une tentative de suppression d'une sauvegarde verrouillée est refusée.
+**Critères de validation :**
+- [x] Une tentative de suppression d'une sauvegarde verrouillée sur `backups-immutable` est refusée (`tests/test_object_lock.sh`).
+- [x] Tout nouvel objet écrit sur le cluster et `minio-backup` est chiffré en SSE-S3 (`AES256`) par défaut (`tests/test_sse.sh`).
+- [x] Les opérations S3 sur le cluster et `minio-backup` sont enregistrées dans `audit-receiver` et survivent au redémarrage (`tests/test_audit.sh`).
+- [x] Chaque rotation de l'un des 5 credentials de service rejette l'ancien secret, valide le nouveau et préserve le fonctionnement de `backup` (`tests/test_credential_rotation.sh`).
+- [x] Les checks CI associés (`.github/workflows/v11-forteresse.yml`, `.github/workflows/security.yml`) passent au vert.
 
 ---
 
@@ -326,5 +341,6 @@ MinIO mono-nœud ─▶ Cluster ─▶ Nginx/TLS ─▶ Politiques & versionnage
 | v0.7 | 2026-11-19 | Prometheus, Grafana, dashboard provisionné, exporter du statut de sauvegarde, règles d’alerte et validation CI Docker. |
 | v0.8 | 2026-11-19 | Makefile, suite de tests reproductibles, CI ShellCheck/yamllint/Hadolint/Compose/OpenAPI et contrat OpenAPI 3 validés par GitHub Actions. |
 | v1.0 | _à compléter_ | |
+| v1.1 | 2026-12-07 | Forteresse : Object Lock Compliance, chiffrement SSE-S3 par défaut (cluster + `minio-backup`), récepteur d'audit interne (`audit-receiver`) avec métriques/alerte Prometheus, rotation des 5 credentials de service, scans Gitleaks/Trivy et CI bout en bout. |
 
 > 💡 Chaque version doit correspondre à un **tag Git** (`v0.1.0`, `v0.2.0`…) et à une entrée dans un fichier `CHANGELOG.md` (format *Keep a Changelog*).

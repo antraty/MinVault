@@ -17,7 +17,8 @@ jobs:
 
       - name: ShellCheck
         run: |
-          files="$(find backup minio scripts tests -type f -name '*.sh' -printf '/mnt/%p ')"
+          files="$(find backup minio scripts tests \
+            -type f -name '*.sh' -printf '/mnt/%p ')"
           docker run --rm -v "$PWD:/mnt" koalaman/shellcheck:stable \
             -S warning $files
 
@@ -29,7 +30,9 @@ jobs:
       - name: Hadolint
         run: |
           docker run --rm -i hadolint/hadolint:2.12.0 < backup/Dockerfile
-          docker run --rm -i hadolint/hadolint:2.12.0 < monitoring/backup-exporter/Dockerfile
+          docker run --rm -i hadolint/hadolint:2.12.0 \
+            < monitoring/backup-exporter/Dockerfile
+          docker run --rm -i hadolint/hadolint:2.12.0 < audit/Dockerfile
 
       - name: Compose config
         run: |
@@ -46,11 +49,15 @@ jobs:
           AUDITOR_SECRET=auditor-password-123
           GRAFANA_ADMIN_PASSWORD=grafana-password-123
           EOF
+          echo \
+            "MINIO_KMS_SECRET_KEY=minvault-sse:$(openssl rand -base64 32)" \
+            >> .env
           docker compose config -q
 
       - name: OpenAPI lint
         run: |
-          docker run --rm -v "$PWD:/work" redocly/cli:latest lint /work/api/openapi.yaml
+          docker run --rm -v "$PWD:/work" redocly/cli:latest \
+            lint /work/api/openapi.yaml
 
       - name: Local script and JSON checks
         run: |
