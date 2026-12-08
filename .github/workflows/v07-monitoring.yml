@@ -60,6 +60,7 @@ jobs:
           echo \
             "MINIO_KMS_SECRET_KEY=minvault-sse:$(openssl rand -base64 32)" \
             >> .env
+          echo "APP_PORTAL_SECRET=$(openssl rand -hex 16)" >> .env
           printf '127.0.0.1 s3.localhost console.localhost\n' \
             | sudo tee -a /etc/hosts
           ./scripts/gen-certs.sh

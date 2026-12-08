@@ -78,3 +78,33 @@ groups:
           description: >-
             Aucune réplication miroir réussie n’a été enregistrée depuis
             plus de 26 heures.
+
+      - alert: MinIOPortalDown
+        expr: up{job="portal"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Portail MinVault indisponible"
+          description: >-
+            Le service portail {{ $labels.instance }} ne répond plus depuis
+            plus de 2 minutes.
+
+      - alert: MinIOPortalErrorRateHigh
+        expr: |
+          (
+            (
+              sum(rate(minvault_portal_requests_total{status=~"5.."}[5m]))
+              or vector(0)
+            )
+            /
+            clamp_min(sum(rate(minvault_portal_requests_total[5m])), 0.001)
+          ) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Taux d'erreur élevé sur le portail MinVault"
+          description: >-
+            Le portail MinVault renvoie plus de 5 % de réponses 5xx sur les
+            5 dernières minutes.

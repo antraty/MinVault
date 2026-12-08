@@ -53,6 +53,12 @@ jobs:
             echo "APP_MEDIA_SECRET=$(openssl rand -hex 16)"
             echo "APP_LOGS_SECRET=$(openssl rand -hex 16)"
             echo "AUDITOR_SECRET=$(openssl rand -hex 16)"
+            echo "APP_PORTAL_SECRET=$(openssl rand -hex 16)"
+            echo "PORTAL_USER=portal"
+            echo "PORTAL_PASSWORD=$(openssl rand -hex 16)"
+            echo "PORTAL_PUBLIC_S3_ENDPOINT=https://s3.localhost:8443"
+            echo "PORTAL_ALLOWED_BUCKETS=\"documents media\""
+            echo "PORTAL_MAX_UPLOAD_BYTES=104857600"
             echo "GRAFANA_ADMIN_USER=admin"
             echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 16)"
             echo "MIRROR_ENDPOINT=http://minio-site-b:9000"
@@ -68,7 +74,7 @@ jobs:
             echo "PROMETHEUS_PORT=9090"
             echo "GRAFANA_PORT=3000"
           } > .env
-          printf '127.0.0.1 s3.localhost console.localhost\n' \
+          printf '127.0.0.1 s3.localhost console.localhost portal.localhost\n' \
             | sudo tee -a /etc/hosts
           ./scripts/gen-certs.sh
 

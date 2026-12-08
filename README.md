@@ -230,9 +230,11 @@ minvault/
 │   └── smoke-test.sh
 ├── tests/                       # Tests de base (bash/pytest + boto3)
 ├── api/
-│   └── openapi.yaml             # Documentation OpenAPI (S3 + endpoints de service)
+│   ├── openapi.yaml             # Contrat OpenAPI du portail FastAPI (exporté)
+│   └── portal/                  # Service applicatif FastAPI (v1.3)
 ├── docs/
 │   ├── adr/                     # Décisions d'architecture (ADR-0001 à ADR-0003)
+│   ├── openapi-s3.yaml          # Documentation OpenAPI (S3 + endpoints MinIO)
 │   ├── veille-technologique.pdf # Fiche de veille (2 pages)
 │   ├── architecture.png
 │   ├── runbook.md               # Procédures d'exploitation / incident
@@ -529,7 +531,7 @@ Le workflow [`.github/workflows/v07-monitoring.yml`](.github/workflows/v07-monit
 
 ## 16. 📚 Documentation de l'API
 
-MinVault utilise l'**API S3 standard** : la référence est la documentation Amazon S3 / MinIO. Le fichier [`api/openapi.yaml`](api/openapi.yaml) documente au format **OpenAPI 3** :
+MinVault utilise l'**API S3 standard** : la référence est la documentation Amazon S3 / MinIO. Le fichier [`docs/openapi-s3.yaml`](docs/openapi-s3.yaml) documente au format **OpenAPI 3** :
 
 - les opérations S3 utilisées dans le projet (`PUT/GET/DELETE Object`, `ListObjectsV2`, `ListObjectVersions`, `PutBucketVersioning`…) ;
 - les endpoints de service (santé : `/minio/health/live`, `/minio/health/cluster`, métriques : `/minio/v2/metrics/cluster`) ;
@@ -548,7 +550,7 @@ s3 = boto3.client("s3", endpoint_url="https://s3.localhost:8443",
 s3.put_object(Bucket="media", Key="hello.txt", Body=b"bonjour")
 ```
 
-> Option bonus : un petit service **FastAPI** (`/upload`, `/files`, `/restore`) avec Swagger automatique, pour démontrer une application cliente du stockage.
+Le portail applicatif **FastAPI** (v1.3, exposé uniquement en HTTPS sur `https://portal.localhost:8443`) dispose de son propre contrat généré [`api/openapi.yaml`](api/openapi.yaml) ainsi que de l'interface web `/ui` (liste, upload streamé, URL pré-signée, historique des versions et restauration non destructive).
 
 ---
 

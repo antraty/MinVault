@@ -4,12 +4,13 @@ Toutes les modifications notables de MinVault sont documentées dans ce fichier.
 
 Le format suit les principes de [Keep a Changelog](https://keepachangelog.com/fr-FR/1.1.0/), et les versions suivent le [versionnage sémantique](https://semver.org/lang/fr/).
 
-## [1.3.0] - 2026-11-19
+## [1.3.0] - 2026-12-07 — « Portail »
 
 ### Ajouté
-- **v1.1 (Forteresse)** : Durcissement Nginx, Object Lock sur `backups-immutable`, chiffrement SSE-S3 par défaut, récepteur d'audit interne, rotation des credentials de service, scans Gitleaks et Trivy.
-- **v1.2 (Miroir)** : Alias rclone source et copie non destructive vers des buckets miroir sur `minio-backup`, avec contrôle d'intégrité.
-- **v1.3 (Portail)** : Service applicatif FastAPI (`api/app.py`, `api/Dockerfile`) proposant une interface Web/Swagger pour la gestion des buckets, le téléchargement, l'envoi et la génération d'URL pré-signées.
+- **Identité dédiée `app-portal` & rotation à 6 comptes** : politique `minio/policies/rw-portal.json` limitée à `documents` et `media` sans droit `Delete*`, ajout dans `minio/service-accounts.sh`, arrêt/recréation du conteneur `api` dans `scripts/rotate-credential.sh`, test `tests/test_credential_rotation.sh` sur 6 comptes et amendement `docs/adr/0003-rotation-in-place-maintenance-window.md`.
+- **Portail applicatif FastAPI durci (`api/portal/`)** : authentification HTTP Basic en temps constant (`secrets.compare_digest`), liste paginée (`GET /api/v1/files/{bucket}`), URL pré-signées SigV4 (`GET /api/v1/files/{bucket}/{key}/download-url`), upload streamé par blocs de 1 Mio avec plafond `413` (`POST /api/v1/files/{bucket}`), historique des versions et restauration non destructive par `copy_object` (`GET .../versions`, `POST .../restore`).
+- **Interface web Jinja2 (`/ui`)** : pages rendues côté serveur (`autoescape=True`, sans JS), garde CSRF (`Origin` / `Sec-Fetch-Site`) sur tous les `POST /ui/*`.
+- **Exposition TLS, observabilité & contrats** : vhost Nginx `portal.localhost`, conteneur non-root `read_only`, job Prometheus `portal` + alertes `MinIOPortalDown` / `MinIOPortalErrorRateHigh`, export déterministe `api/openapi.yaml`, déplacement du contrat S3 vers `docs/openapi-s3.yaml`, tests unitaires Stubber (`api/tests/`), E2E (`tests/test_portal.sh`) et workflow `.github/workflows/v13-portail.yml`.
 
 ## [1.2.0] - 2026-12-07 — « Miroir »
 

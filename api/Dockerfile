@@ -1,12 +1,18 @@
 FROM python:3.11-slim
 
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
 WORKDIR /app
 
-RUN pip install --no-cache-dir fastapi uvicorn boto3 python-multipart
+COPY requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir --no-compile -r /app/requirements.txt
 
-COPY app.py /app/app.py
+COPY portal /app/portal
 
-USER nobody
+USER 65534:65534
+
 EXPOSE 8000
 
-CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "portal.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>MinVault Portail — Versions de {{ key }}</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1f2937; }
+    header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #e5e7eb; padding-bottom: 0.75rem; margin-bottom: 1.5rem; }
+    nav a { margin-right: 1rem; text-decoration: none; color: #2563eb; font-weight: 500; }
+    nav a.active { color: #111827; text-decoration: underline; }
+    .alert { padding: 0.65rem 0.9rem; border-radius: 4px; margin-bottom: 1rem; }
+    .alert-ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .alert-err { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 0.6rem 0.5rem; border-bottom: 1px solid #e5e7eb; }
+    th { font-size: 0.85rem; text-transform: uppercase; color: #6b7280; }
+    button { padding: 0.35rem 0.8rem; background: #2563eb; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
+    .badge { display: inline-block; padding: 0.15rem 0.45rem; border-radius: 4px; font-size: 0.8rem; }
+    .badge-latest { background: #dbeafe; color: #1e40af; }
+    .badge-del { background: #fee2e2; color: #991b1b; }
+    .muted { color: #6b7280; font-style: italic; }
+    .pager { margin-top: 1rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>MinVault Portail</h1>
+    <nav aria-label="Buckets autorisés">
+      {% for b in allowed_buckets %}
+      <a href="/ui/files/{{ b }}"{% if b == bucket %} class="active"{% endif %}>{{ b }}</a>
+      {% endfor %}
+    </nav>
+  </header>
+
+  <p><a href="/ui/files/{{ bucket }}">&larr; Retour à « {{ bucket }} »</a></p>
+  <h2>Historique des versions : {{ key }}</h2>
+
+  {% if message %}
+  <p class="alert alert-ok" role="status">{{ message }}</p>
+  {% endif %}
+  {% if error %}
+  <p class="alert alert-err" role="alert">{{ error }}</p>
+  {% endif %}
+
+  {% if versions %}
+  <table>
+    <thead>
+      <tr>
+        <th>Identifiant de version</th>
+        <th>Dernière modification</th>
+        <th>Taille (octets)</th>
+        <th>État</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for v in versions %}
+      <tr>
+        <td><code>{{ v.version_id }}</code></td>
+        <td>{{ v.last_modified }}</td>
+        <td>{{ v.size }}</td>
+        <td>
+          {% if v.is_delete_marker %}
+          <span class="badge badge-del">Marqueur de suppression</span>
+          {% elif v.is_latest %}
+          <span class="badge badge-latest">Version courante</span>
+          {% else %}
+          Archive
+          {% endif %}
+        </td>
+        <td>
+          {% if v.restorable %}
+          <form method="post" action="/ui/files/{{ bucket }}/{{ key | urlencode }}/restore">
+            <input type="hidden" name="version_id" value="{{ v.version_id }}">
+            <button type="submit">Restaurer</button>
+          </form>
+          {% else %}
+          <span class="muted">Non restaurable</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">Aucune version trouvée pour cet objet.</p>
+  {% endif %}
+
+  {% if is_truncated and next_version_id_marker %}
+  <p class="pager">
+    <a href="/ui/files/{{ bucket }}/{{ key | urlencode }}/versions?key_marker={{ (next_key_marker or key) | urlencode }}&amp;version_id_marker={{ next_version_id_marker | urlencode }}">Page suivante</a>
+  </p>
+  {% endif %}
+</body>
+</html>

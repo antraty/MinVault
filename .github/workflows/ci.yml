@@ -33,6 +33,7 @@ jobs:
           docker run --rm -i hadolint/hadolint:2.12.0 \
             < monitoring/backup-exporter/Dockerfile
           docker run --rm -i hadolint/hadolint:2.12.0 < audit/Dockerfile
+          docker run --rm -i hadolint/hadolint:2.12.0 < api/Dockerfile
 
       - name: Compose config
         run: |
@@ -47,6 +48,10 @@ jobs:
           APP_MEDIA_SECRET=app-media-password-123
           APP_LOGS_SECRET=app-logs-password-123
           AUDITOR_SECRET=auditor-password-123
+          APP_PORTAL_SECRET=app-portal-password-123
+          PORTAL_USER=portal
+          PORTAL_PASSWORD=portal-password-123
+          PORTAL_PUBLIC_S3_ENDPOINT=https://s3.localhost:8443
           GRAFANA_ADMIN_PASSWORD=grafana-password-123
           EOF
           echo \
@@ -57,8 +62,32 @@ jobs:
       - name: OpenAPI lint
         run: |
           docker run --rm -v "$PWD:/work" redocly/cli:latest \
-            lint /work/api/openapi.yaml
+            lint /work/api/openapi.yaml /work/docs/openapi-s3.yaml
 
       - name: Local script and JSON checks
         run: |
           make ci
+
+  portal-unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install portal dependencies
+        run: |
+          python -m pip install --disable-pip-version-check \
+            -r api/requirements-dev.txt
+
+      - name: Run portal unit tests
+        working-directory: api
+        run: python -m pytest
+
+      - name: Check portal OpenAPI drift
+        working-directory: api
+        run: |
+          python -m portal.export_openapi > /tmp/portal-openapi.yaml
+          diff -u openapi.yaml /tmp/portal-openapi.yaml

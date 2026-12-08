@@ -199,7 +199,7 @@ MinIO   + HA     TLS      sécurisées planifiée testée  sion     stable   ava
 - *(Recommandé)* page Swagger UI publiée
 
 **Livrables techniques**
-- `tests/`, `.github/workflows/ci.yml`, `api/openapi.yaml`
+- `tests/`, `.github/workflows/ci.yml`, `docs/openapi-s3.yaml`
 
 **Critère de validation :** `make test` exécute toute la suite avec succès ; la CI est verte.
 
@@ -283,14 +283,16 @@ MinIO   + HA     TLS      sécurisées planifiée testée  sion     stable   ava
 
 ## 🟢 v1.3 — Portail : service applicatif
 
-**Fonctionnalités possibles**
-- Petite **API FastAPI** (Swagger automatique) : envoi, liste, téléchargement, URL pré-signée, restauration d'une version
-- Authentification (JWT ou clés d'API)
-- Interface web simple (liste des fichiers, historique des versions, bouton « restaurer »)
-- Quotas par utilisateur / bucket
-- Application de démonstration (galerie photo, dépôt de documents)
+**Statut :** ✅ Terminé
 
-**Critère de validation :** un utilisateur envoie un fichier, le modifie, puis restaure l'ancienne version depuis l'interface.
+**Fonctionnalités livrées**
+- **Identité dédiée `app-portal` et rotation à 6 comptes** : politique `minio/policies/rw-portal.json` sans droit de suppression, provisioning automatique et rotation via `scripts/rotate-credential.sh` (`api` recréé automatiquement).
+- **API FastAPI et interface Jinja2 (`/ui`)** : authentification HTTP Basic en temps constant, liste paginée, URL pré-signées SigV4 sur l'hôte public, upload streamé avec plafond `413`, historique des versions et restauration non destructive, garde CSRF sur `POST /ui/*`.
+- **Exposition TLS, observabilité et contrats** : vhost `portal.localhost`, conteneur non-root `read_only`, job Prometheus `portal` et alertes `MinIOPortalDown` / `MinIOPortalErrorRateHigh`, contrat portail `api/openapi.yaml` vérifié sans dérive et contrat S3 `docs/openapi-s3.yaml`.
+
+**Critères de validation :**
+- [x] Un utilisateur envoie un fichier, le modifie, puis restaure l'ancienne version depuis l'API ou l'interface sans supprimer l'historique (`tests/test_portal.sh`, `.github/workflows/v13-portail.yml`).
+- [x] Tests unitaires mockés (`pytest` + `Stubber`), `py_compile`, Redocly et dérive OpenAPI validés en CI.
 
 ---
 
@@ -350,5 +352,6 @@ MinIO mono-nœud ─▶ Cluster ─▶ Nginx/TLS ─▶ Politiques & versionnage
 | v1.0 | _à compléter_ | |
 | v1.1 | 2026-12-07 | Forteresse : Object Lock Compliance, chiffrement SSE-S3 par défaut (cluster + `minio-backup`), récepteur d'audit interne (`audit-receiver`) avec métriques/alerte Prometheus, rotation des 5 credentials de service, scans Gitleaks/Trivy et CI bout en bout. |
 | v1.2 | 2026-12-07 | Miroir : script miroir autonome (`backup/mirror.sh`) multi-cibles S3 avec gestion des échecs partiels, métriques/alertes Prometheus (`MinIOMirrorFailed`, `MinIOMirrorLagHigh`), profil Compose `site-b`, test E2E de failover/restauration (`tests/test_mirror.sh`), workflow CI `v12-miroir.yml` et documentation 3-2-1. |
+| v1.3 | 2026-12-07 | Portail : identité `app-portal`, rotation à 6 comptes, API FastAPI durcie (liste, URL pré-signées, upload streamé `413`, versions, restauration non destructive), UI Jinja2 protégée CSRF/XSS, job Prometheus + alertes, contrats OpenAPI (`api/openapi.yaml`, `docs/openapi-s3.yaml`), E2E `tests/test_portal.sh` et CI `v13-portail.yml`. |
 
 > 💡 Chaque version doit correspondre à un **tag Git** (`v0.1.0`, `v0.2.0`…) et à une entrée dans un fichier `CHANGELOG.md` (format *Keep a Changelog*).

@@ -37,3 +37,9 @@ mc --insecure cp "${ROOT_DIR}/README.md" vault/documents/v08-failover-test.md >/
 mc --insecure stat vault/documents/v08-failover-test.md >/dev/null
 ok="OK: failover MinIO conserve lecture/ecriture pendant l'arret d'un nœud"
 printf '%s\n' "$ok"
+
+if [[ -n "$(docker compose ps -q api 2>/dev/null || true)" ]]; then
+  bash ./tests/test_portal.sh
+else
+  printf 'SKIP: test_portal.sh (conteneur api non démarré)\n'
+fi

@@ -1,135 +1,317 @@
-openapi: 3.0.3
-info:
-  title: MinVault S3 Gateway
-  version: 0.8.0
-  description: |
-    Contrat minimal des opérations S3 et endpoints opérationnels exposés par MinVault.
-    Les opérations S3 utilisent l’authentification AWS Signature Version 4.
-servers:
-  - url: https://s3.localhost
-    description: Gateway HTTPS de développement
-security:
-  - sigv4: []
-tags:
-  - name: S3
-  - name: Health
-  - name: Metrics
-paths:
-  /{bucket}/{key}:
-    parameters:
-      - $ref: '#/components/parameters/Bucket'
-      - $ref: '#/components/parameters/ObjectKey'
-    put:
-      tags: [S3]
-      summary: Déposer ou remplacer un objet
-      operationId: putObject
-      requestBody:
-        required: true
-        content:
-          application/octet-stream:
-            schema: {type: string, format: binary}
-      responses:
-        '200': {description: Objet enregistré}
-        '403': {$ref: '#/components/responses/Forbidden'}
-    get:
-      tags: [S3]
-      summary: Télécharger un objet
-      operationId: getObject
-      responses:
-        '200':
-          description: Contenu binaire de l’objet
-          content:
-            application/octet-stream:
-              schema: {type: string, format: binary}
-        '404': {description: Objet introuvable}
-        '403': {$ref: '#/components/responses/Forbidden'}
-    delete:
-      tags: [S3]
-      summary: Supprimer un objet (marqueur de suppression si versionnage actif)
-      operationId: deleteObject
-      responses:
-        '204': {description: Objet supprimé}
-        '403': {$ref: '#/components/responses/Forbidden'}
-  /{bucket}:
-    parameters:
-      - $ref: '#/components/parameters/Bucket'
-    get:
-      tags: [S3]
-      summary: Lister les objets d’un bucket
-      operationId: listObjects
-      parameters:
-        - name: list-type
-          in: query
-          schema: {type: integer, enum: [2], default: 2}
-        - name: prefix
-          in: query
-          schema: {type: string}
-        - name: continuation-token
-          in: query
-          schema: {type: string}
-      responses:
-        '200':
-          description: Liste S3 XML
-          content:
-            application/xml: {schema: {$ref: '#/components/schemas/ListBucketResult'}}
-        '403': {$ref: '#/components/responses/Forbidden'}
-  /minio/health/live:
-    get:
-      security: []
-      tags: [Health]
-      summary: Vérifier que MinIO répond
-      operationId: liveness
-      responses:
-        '200':
-          description: Service vivant
-          content: {text/plain: {schema: {type: string, example: ok}}}
-        '503': {description: Service indisponible}
-  /minio/health/cluster:
-    get:
-      security: []
-      tags: [Health]
-      summary: Vérifier la santé du cluster MinIO
-      operationId: clusterHealth
-      responses:
-        '200': {description: Cluster sain}
-        '503': {description: Cluster dégradé}
-  /minio/v2/metrics/cluster:
-    get:
-      security: []
-      tags: [Metrics]
-      summary: Exposer les métriques Prometheus du cluster
-      operationId: clusterMetrics
-      responses:
-        '200':
-          description: Métriques au format Prometheus
-          content:
-            text/plain:
-              schema: {type: string}
 components:
-  securitySchemes:
-    sigv4:
-      type: apiKey
-      in: header
-      name: Authorization
-      description: En-tête AWS Signature Version 4 généré par mc, aws-cli ou un SDK S3.
-  parameters:
-    Bucket:
-      name: bucket
-      in: path
-      required: true
-      schema: {type: string, pattern: '^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$'}
-    ObjectKey:
-      name: key
-      in: path
-      required: true
-      schema: {type: string}
-  responses:
-    Forbidden:
-      description: Accès refusé par la politique IAM
-      content:
-        application/xml: {schema: {type: string}}
   schemas:
-    ListBucketResult:
+    Body_upload_file_api_v1_files__bucket__post:
+      properties:
+        file:
+          format: binary
+          title: File
+          type: string
+        key:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Key
+      required:
+      - file
+      title: Body_upload_file_api_v1_files__bucket__post
       type: object
-      description: Représentation simplifiée de la réponse XML ListObjectsV2.
-      additionalProperties: true
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          title: Detail
+          type: array
+      title: HTTPValidationError
+      type: object
+    RestoreRequest:
+      properties:
+        version_id:
+          title: Version Id
+          type: string
+      required:
+      - version_id
+      title: RestoreRequest
+      type: object
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          title: Location
+          type: array
+        msg:
+          title: Message
+          type: string
+        type:
+          title: Error Type
+          type: string
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+      type: object
+  securitySchemes:
+    HTTPBasic:
+      scheme: basic
+      type: http
+info:
+  description: Portail applicatif de MinVault (v1.3).
+  title: MinVault Portal API
+  version: 1.3.0
+openapi: 3.1.0
+paths:
+  /api/v1/files/{bucket}:
+    get:
+      operationId: list_files_api_v1_files__bucket__get
+      parameters:
+      - in: path
+        name: bucket
+        required: true
+        schema:
+          title: Bucket
+          type: string
+      - in: query
+        name: prefix
+        required: false
+        schema:
+          default: ''
+          title: Prefix
+          type: string
+      - in: query
+        name: continuation_token
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Continuation Token
+      - in: query
+        name: max_keys
+        required: false
+        schema:
+          default: 100
+          maximum: 100
+          minimum: 1
+          title: Max Keys
+          type: integer
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Files Api V1 Files  Bucket  Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBasic: []
+      summary: Lister les objets d'un bucket
+      tags:
+      - Files
+    post:
+      operationId: upload_file_api_v1_files__bucket__post
+      parameters:
+      - in: path
+        name: bucket
+        required: true
+        schema:
+          title: Bucket
+          type: string
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_upload_file_api_v1_files__bucket__post'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Upload File Api V1 Files  Bucket  Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBasic: []
+      summary: Envoyer un fichier dans un bucket
+      tags:
+      - Files
+  /api/v1/files/{bucket}/{key}/download-url:
+    get:
+      operationId: get_download_url_api_v1_files__bucket___key__download_url_get
+      parameters:
+      - in: path
+        name: key
+        required: true
+        schema:
+          title: Key
+          type: string
+      - in: path
+        name: bucket
+        required: true
+        schema:
+          title: Bucket
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Get Download Url Api V1 Files  Bucket   Key  Download
+                  Url Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBasic: []
+      summary: Générer une URL de téléchargement pré-signée
+      tags:
+      - Files
+  /api/v1/files/{bucket}/{key}/restore:
+    post:
+      operationId: restore_file_version_api_v1_files__bucket___key__restore_post
+      parameters:
+      - in: path
+        name: key
+        required: true
+        schema:
+          title: Key
+          type: string
+      - in: path
+        name: bucket
+        required: true
+        schema:
+          title: Bucket
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RestoreRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Restore File Version Api V1 Files  Bucket   Key  Restore
+                  Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBasic: []
+      summary: Restaurer une version antérieure d'un objet
+      tags:
+      - Files
+  /api/v1/files/{bucket}/{key}/versions:
+    get:
+      operationId: list_versions_api_v1_files__bucket___key__versions_get
+      parameters:
+      - in: path
+        name: key
+        required: true
+        schema:
+          title: Key
+          type: string
+      - in: path
+        name: bucket
+        required: true
+        schema:
+          title: Bucket
+          type: string
+      - in: query
+        name: key_marker
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Key Marker
+      - in: query
+        name: version_id_marker
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Version Id Marker
+      - in: query
+        name: max_keys
+        required: false
+        schema:
+          default: 100
+          maximum: 100
+          minimum: 1
+          title: Max Keys
+          type: integer
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Versions Api V1 Files  Bucket   Key  Versions
+                  Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBasic: []
+      summary: Lister les versions d'un objet
+      tags:
+      - Files
+  /health:
+    get:
+      operationId: health_health_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties:
+                  type: string
+                title: Response Health Health Get
+                type: object
+          description: Successful Response
+      security: []
+      summary: Sonde de vie du portail
+      tags:
+      - Health
+servers:
+- description: Portail HTTPS
+  url: https://portal.localhost:8443
