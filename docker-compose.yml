@@ -104,6 +104,32 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  minio-site-b:
+    profiles: ["site-b"]
+    image: cgr.dev/chainguard/minio@sha256:16b824a0016ffad3dfa8b059755f83800aa42ca68fe86f1782cabd0c5a16d322
+    container_name: minvault-minio-site-b
+    hostname: minio-site-b
+    restart: unless-stopped
+    # Site B volontairement isolé : aucun env_file .env, donc il n'hérite ni
+    # des secrets applicatifs de Site A ni de sa Clé maître SSE. Il ne reçoit
+    # que ses propres identifiants miroir (via l'interpolation Compose).
+    environment:
+      MINIO_ROOT_USER: ${MIRROR_ACCESS_KEY:-}
+      MINIO_ROOT_PASSWORD: ${MIRROR_SECRET_KEY:-}
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_site_b_data:/data
+    networks:
+      - minvault
+    healthcheck:
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+
   audit-receiver:
     build:
       context: ./audit
@@ -192,7 +218,7 @@ services:
       RCLONE_CONFIG_VAULT_ENDPOINT: http://minio1:9000
       RCLONE_CONFIG_VAULT_REGION: us-east-1
       RCLONE_CONFIG_REMOTE_TYPE: s3
-      RCLONE_CONFIG_REMOTE_PROVIDER: Minio
+      RCLONE_CONFIG_REMOTE_PROVIDER: ${MIRROR_PROVIDER:-Minio}
       RCLONE_CONFIG_REMOTE_ENV_AUTH: "false"
       RCLONE_CONFIG_REMOTE_ACCESS_KEY_ID: "${MIRROR_ACCESS_KEY:-\
         ${BACKUP_MINIO_ROOT_USER:?BACKUP_MINIO_ROOT_USER doit \
@@ -200,9 +226,14 @@ services:
       RCLONE_CONFIG_REMOTE_SECRET_ACCESS_KEY: "${MIRROR_SECRET_KEY:-\
         ${BACKUP_MINIO_ROOT_PASSWORD:?BACKUP_MINIO_ROOT_PASSWORD doit \
         être défini dans .env}}"
-      RCLONE_CONFIG_REMOTE_ENDPOINT: ${MIRROR_ENDPOINT:-http://minio-backup:9000}
-      RCLONE_CONFIG_REMOTE_REGION: us-east-1
+      RCLONE_CONFIG_REMOTE_ENDPOINT: ${MIRROR_ENDPOINT-http://minio-backup:9000}
+      RCLONE_CONFIG_REMOTE_REGION: ${MIRROR_REGION:-us-east-1}
+      MIRROR_ENDPOINT: ${MIRROR_ENDPOINT-http://minio-backup:9000}
+      MIRROR_PROVIDER: ${MIRROR_PROVIDER:-Minio}
+      MIRROR_REGION: ${MIRROR_REGION:-us-east-1}
       MIRROR_BUCKET_PREFIX: ${MIRROR_BUCKET_PREFIX:-minvault}
+      MIRROR_BUCKETS: ${MIRROR_BUCKETS:-documents media logs}
+      MIRROR_CRON: ${MIRROR_CRON:-}
       RESTIC_REPOSITORY: s3:http://minio-backup:9000/restic-repo
       RESTIC_PASSWORD: ${RESTIC_PASSWORD:?RESTIC_PASSWORD est requis dans .env}
       AWS_S3_FORCE_PATH_STYLE: "true"
@@ -325,6 +356,8 @@ volumes:
     name: minvault_minio4_data
   minio_backup_data:
     name: minvault_minio_backup_data
+  minio_site_b_data:
+    name: minvault_minio_site_b_data
   backup_staging:
     name: minvault_backup_staging
   backup_status:

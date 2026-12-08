@@ -11,6 +11,15 @@ Le format suit les principes de [Keep a Changelog](https://keepachangelog.com/fr
 - **v1.2 (Miroir)** : Alias rclone source et copie non destructive vers des buckets miroir sur `minio-backup`, avec contrôle d'intégrité.
 - **v1.3 (Portail)** : Service applicatif FastAPI (`api/app.py`, `api/Dockerfile`) proposant une interface Web/Swagger pour la gestion des buckets, le téléchargement, l'envoi et la génération d'URL pré-signées.
 
+## [1.2.0] - 2026-12-07 — « Miroir »
+
+### Ajouté
+- **Script miroir autonome (`backup/mirror.sh`)** : extraction de la copie `rclone copy` hors de `backup.sh` avec verrou dédié (`/run/minvault/mirror.lock`), support no-op (`exit 0`) si `MIRROR_ENDPOINT` est vide, planification cron optionnelle (`MIRROR_CRON`), et appel en fin de `backup.sh` après finalisation de `last_backup.prom`.
+- **Support multi-cibles S3 et échecs partiels** : paramétrage `MIRROR_PROVIDER`, `MIRROR_REGION` et `MIRROR_BUCKETS`, itération sur tous les buckets même en cas d'erreur, écriture atomique de `/status/last_mirror.prom` avec préservation de `minvault_mirror_last_success_timestamp_seconds` lors d'un échec.
+- **Supervision et alertes de retard de réplication** : extension de `monitoring/backup-exporter/exporter.py` pour exposer `/status/last_mirror.prom` uniquement lorsqu'il existe (aucune métrique `minvault_mirror_*` tant que le fichier est absent), et ajout des alertes `MinIOMirrorFailed` et `MinIOMirrorLagHigh` dans `monitoring/alerts.yml`.
+- **Simulation Site B, failover et CI dédiée** : ajout du service optionnel `minio-site-b` (`profiles: ["site-b"]`) dans `docker-compose.yml`, réécriture du test E2E `tests/test_mirror.sh` (témoins SSE-S3, `rclone check --one-way`, conservation après suppression source, arrêt total Site A, attente de santé Site A + Nginx puis restauration vérifiée par `sha256sum`), et workflow `.github/workflows/v12-miroir.yml`.
+- **Documentation stratégie 3-2-1** : exemples commentés Site B MinIO, Backblaze B2 (API S3 compatible) et Wasabi dans `.env.example`, matrice 3-2-1, rappels SSE-S3/TLS/`restic` et procédure complète de bascule et restauration dans `docs/runbook.md`.
+
 ## [1.1.0] - 2026-12-07 — « Forteresse »
 
 ### Ajouté

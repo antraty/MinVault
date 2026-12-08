@@ -96,15 +96,13 @@ trap 'exit 143' TERM
 is_network_or_timeout_error() {
   local text="$1"
   grep -qiE \
-    'timeout|timed out|connection refused|connection reset|dial tcp|no such host|network is unreachable|temporary failure in name resolution|502 bad gateway|503 service unavailable|504 gateway timeout|tls:|x509:|i/o timeout|context deadline exceeded|client\.timeout|unexpected eof|: eof' \
-    <<<"$text"
+    'timeout|timed out|connection refused|connection reset|dial tcp|no such host|network is unreachable|temporary failure in name resolution|502 bad gateway|503 service unavailable|504 gateway timeout|tls:|x509:|i/o timeout|context deadline exceeded|client\.timeout|unexpected eof|: eof' <<<"$text"
 }
 
 is_auth_rejection_error() {
   local text="$1"
   grep -qE \
-    'AccessDenied|Access Denied|SignatureDoesNotMatch|InvalidAccessKeyId|does not match the signature' \
-    <<<"$text"
+    'AccessDenied|Access Denied|SignatureDoesNotMatch|InvalidAccessKeyId|does not match the signature' <<<"$text"
 }
 
 single_line() {

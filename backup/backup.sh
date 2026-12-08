@@ -49,13 +49,9 @@ printf '\n[%s] Début de la sauvegarde MinVault\n' "$(now)"
 rm -rf "${STAGING_DIR:?}"/*
 
 for bucket in documents media logs; do
-  mirror_bucket="${MIRROR_BUCKET_PREFIX:-minvault}-$bucket"
-  printf 'Copie rclone du bucket %s vers le miroir %s\n' "$bucket" "$mirror_bucket"
-  rclone mkdir "remote:$mirror_bucket"
-  rclone copy "vault:$bucket" "remote:$mirror_bucket" --fast-list --checksum --stats=10s
   printf 'Synchronisation rclone du bucket %s vers staging\n' "$bucket"
   rclone sync "vault:$bucket" "$STAGING_DIR/$bucket" --fast-list --checksum --stats=10s
- done
+done
 
 if ! restic snapshots >/dev/null 2>&1; then
   printf 'Initialisation du dépôt restic\n'
@@ -73,3 +69,5 @@ restic check
 write_status 1
 trap - ERR
 printf '[%s] Sauvegarde MinVault terminée avec succès\n' "$(now)"
+
+"${MIRROR_SCRIPT:-/usr/local/bin/mirror.sh}"
