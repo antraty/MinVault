@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}MinVault Portail{% endblock %}</title>
+  <script>
+    (() => {
+      const key = "minvault.theme";
+      const system = window.matchMedia("(prefers-color-scheme: dark)");
+      let choice;
+      try { choice = localStorage.getItem(key); } catch {}
+      let button;
+      function apply() {
+        const dark = choice === "dark" || (choice !== "light" && system.matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+        if (button) button.setAttribute("aria-pressed", String(dark));
+      }
+      apply();
+      document.addEventListener("DOMContentLoaded", () => {
+        button = document.getElementById("theme");
+        apply();
+        button.hidden = false;
+        button.addEventListener("click", () => {
+          choice = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+          apply();
+          try { localStorage.setItem(key, choice); } catch {}
+        });
+        system.addEventListener("change", apply);
+        window.addEventListener("storage", event => {
+          if (event.key === key || event.key === null) {
+            choice = event.newValue;
+            apply();
+          }
+        });
+      });
+    })();
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f1f5fa; --panel: #fff; --inset: #eaf0f6; --bar: #161d27;
+      --text: #182739; --muted: #4b6076; --line: #cdd9e5; --control: #75869a;
+      --accent: #2452b3; --hover: #193f93; --active: #102f75; --wash: #e7efff;
+      --on-accent: #fff; --focus: #305ed0; --brand: #fe9b1a;
+      --orange: #a65309; --orange-wash: #fff3e1;
+      --nav-surface: #fff; --nav-border: #d3d7dc; --nav-hover: #f4f5f6;
+      --nav-shadow: 0 1px 2px #1827390d;
+      --ok: #116552; --ok-bg: #e4f5ee; --err: #962e3b; --err-bg: #fcecef;
+      --shadow: 0 2px 5px #1827390c;
+    }
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #101720; --panel: #161d27; --inset: #202e40; --bar: #0d1622;
+      --text: #e8eff7; --muted: #a8bace; --line: #344559; --control: #7388a0;
+      --accent: #96b8ff; --hover: #b4ceff; --active: #d1e2ff; --wash: #233853;
+      --on-accent: #101d32; --focus: #93beff;
+      --orange: #fe9b1a; --orange-wash: #35291e;
+      --nav-surface: #282e36; --nav-border: #3e454e; --nav-hover: #21262d;
+      --nav-shadow: none;
+      --ok: #75d9bd; --ok-bg: #15352f; --err: #ffadb5; --err-bg: #3e252e;
+      --shadow: 0 2px 6px #060d1940;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--text); background: var(--bg); font: 0.9375rem/1.5 system-ui, sans-serif; }
+    header { background: var(--bar); color: #fff; border-bottom: 1px solid var(--line); }
+    .bar { max-width: 96rem; margin: auto; padding: .8rem clamp(1rem, 3vw, 3rem); display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
+    h1 { margin: 0; display: flex; align-items: center; gap: .65rem; font-size: 1.18rem; letter-spacing: -.03em; }
+    .mark { color: var(--brand); width: 1.9rem; height: 1.9rem; }
+    h1 small { font-size: .84rem; font-weight: 500; letter-spacing: 0; color: #ccd2dc; border-left: 1px solid #586170; padding-left: .7rem; }
+    #theme { background: transparent; color: #eff1ff; border: 1px solid #727c8e; display: inline-flex; align-items: center; gap: .5rem; }
+    #theme:hover, #theme[aria-pressed="true"] { background: #24364b; }
+    #theme:focus-visible { outline-color: #93beff; }
+    .sun { color: var(--brand); }
+    #theme[hidden], .sun, [data-theme="dark"] .moon { display: none; }
+    [data-theme="dark"] .sun { display: inline; }
+    .layout { max-width: 96rem; margin: auto; display: grid; grid-template-columns: clamp(12rem, 18vw, 16rem) minmax(0, 1fr); min-height: calc(100vh - 4rem); }
+    aside { background: var(--panel); border-inline-end: 1px solid var(--line); padding: 2rem 1rem; }
+    .nav-title { margin: 0 .6rem .85rem; color: var(--muted); font-weight: 650; font-size: .85rem; }
+    nav { display: grid; gap: .25rem; }
+    nav a {
+      display: flex; align-items: center; gap: .45rem; padding: .55rem .7rem;
+      border: 1px solid transparent; border-radius: .45rem;
+      color: var(--muted); text-decoration: none; overflow-wrap: anywhere;
+    }
+    nav svg { flex: none; order: -2; }
+    nav a::before {
+      content: ""; order: -1; flex: none; width: 6px; height: 6px; border-radius: 9999px;
+    }
+    nav a:not(.active):hover { background: var(--nav-hover); color: var(--text); }
+    nav a.active {
+      background: var(--nav-surface); border-color: var(--nav-border); box-shadow: var(--nav-shadow);
+      color: var(--text); font-weight: 600;
+    }
+    nav a.active::before { background: var(--orange); }
+    main { padding: clamp(1rem, 3.2vw, 3rem); min-width: 0; }
+    h2 { margin: 0 0 1.5rem; font-size: clamp(1.45rem, 2.4vw, 2.15rem); letter-spacing: -.035em; line-height: 1.25; overflow-wrap: anywhere; }
+    h3 { font-size: 1.08rem; margin: 0; }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: .65rem; box-shadow: var(--shadow); margin-bottom: 1.25rem; }
+    .panel-heading { display: flex; gap: .65rem; align-items: center; padding: 1rem 1.25rem; border-bottom: 1px solid var(--line); }
+    .panel-heading:has(+ .upload) { background: linear-gradient(90deg, var(--orange-wash), var(--panel) 65%); border-radius: .65rem .65rem 0 0; }
+    .panel-heading svg { color: var(--orange); }
+    .upload, .filter { padding: 1rem 1.25rem; display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; }
+    .field { flex: 1 1 13rem; min-width: 0; }
+    label { display: block; font-weight: 600; font-size: .85rem; margin-bottom: .35rem; }
+    input, button { font: inherit; }
+    input { width: 100%; min-height: 2.5rem; border: 1px solid var(--control); border-radius: .35rem; background: var(--panel); color: var(--text); padding: .45rem .7rem; }
+    input::placeholder { color: var(--muted); }
+    input[type=file] { padding: .25rem; }
+    input::file-selector-button { font: inherit; font-size: .85rem; border: 0; background: var(--wash); color: var(--accent); padding: .35rem .65rem; border-radius: .2rem; margin-right: .55rem; cursor: pointer; }
+    button { font-weight: 600; font-size: .87rem; padding: .5rem .95rem; min-height: 2.4rem; border: 1px solid var(--accent); background: var(--panel); color: var(--accent); border-radius: .4rem; cursor: pointer; }
+    button:hover { background: var(--wash); }
+    .upload button { background: var(--accent); color: var(--on-accent); }
+    .upload button:hover { background: var(--hover); }
+    .upload button:active { background: var(--active); }
+    a { color: var(--accent); text-underline-offset: .2em; }
+    a:hover { color: var(--hover); }
+    a:active { color: var(--active); }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+    .table-scroll { overflow-x: auto; }
+    table { width: 100%; min-width: 41rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    th, td { padding: .75rem 1rem; text-align: left; border-top: 1px solid var(--line); }
+    th { background: var(--inset); color: var(--muted); font-size: .8rem; }
+    td { font-size: .88rem; }
+    td:first-child { min-width: 10rem; overflow-wrap: anywhere; }
+    td:last-child { white-space: nowrap; }
+    tbody tr:hover, tbody tr:focus-within { background: var(--wash); }
+    code { font: .87rem/1.5 ui-monospace, monospace; }
+    .badge { display: inline-block; border-radius: 1rem; padding: .15rem .6rem; color: var(--muted); background: var(--inset); font-size: .8rem; font-weight: 600; }
+    .badge-latest { color: var(--accent); background: var(--wash); }
+    .badge-del { color: var(--orange); background: var(--orange-wash); }
+    .alert-ok { color: var(--ok); background: var(--ok-bg); }
+    .alert-err { color: var(--err); background: var(--err-bg); }
+    .alert { padding: .7rem 1rem; border-inline-start: 3px solid; border-radius: .3rem; overflow-wrap: anywhere; }
+    .empty { color: var(--muted); text-align: center; padding: 2rem 1rem; border-top: 1px solid var(--line); margin: 0; }
+    .muted { color: var(--muted); }
+    .pager { padding: .75rem 1.25rem; text-align: right; margin: 0; border-top: 1px solid var(--line); }
+    .back { margin: 0 0 .85rem; }
+    @media (max-width: 48rem) {
+      .layout { display: block; }
+      aside { padding: .75rem 1rem; border: 0; border-bottom: 1px solid var(--line); }
+      .nav-title { margin: 0 0 .25rem; }
+      nav { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+      .upload, .filter { gap: .65rem; }
+    }
+    @media (max-width: 32rem) {
+      .field, .upload button { flex-basis: 100%; }
+      .bar { gap: .5rem; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <h1>
+        <svg class="mark" aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 2 12 7v14l-12 7-12-7V9z M4 9l12 7 12-7 M16 16v14 M10 5.5l12 7v5"/></svg>
+        <span>MinVault</span> <small>Portail</small>
+      </h1>
+      <button hidden id="theme" type="button" aria-label="Mode sombre" aria-pressed="false">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+          <path class="moon" d="M20 14a8.5 8.5 0 0 1-10-11A9 9 0 1 0 20 14Z"/>
+          <g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></g>
+        </svg>
+        Mode sombre
+      </button>
+    </div>
+  </header>
+  <div class="layout">
+    <aside>
+      <p class="nav-title">Buckets autorisés</p>
+      <nav aria-label="Buckets autorisés">
+        {% for b in allowed_buckets %}
+        <a href="/ui/files/{{ b }}"{% if b == bucket %} class="active" aria-current="location"{% endif %}>
+          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="10" cy="5" rx="7" ry="2.5"/><path d="m3 5 1.8 10c.5 3 9.9 3 10.4 0L17 5"/></svg>
+          {{ b }}
+        </a>
+        {% endfor %}
+      </nav>
+    </aside>
+    <main>{% block content %}{% endblock %}</main>
+  </div>
+</body>
+</html>
