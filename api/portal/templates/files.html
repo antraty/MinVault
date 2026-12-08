@@ -1,37 +1,6 @@
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-  <meta charset="utf-8">
-  <title>MinVault Portail — {{ bucket }}</title>
-  <style>
-    body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1f2937; }
-    header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #e5e7eb; padding-bottom: 0.75rem; margin-bottom: 1.5rem; }
-    nav a { margin-right: 1rem; text-decoration: none; color: #2563eb; font-weight: 500; }
-    nav a.active { color: #111827; text-decoration: underline; }
-    form.filter { margin-bottom: 1.5rem; display: flex; gap: 0.5rem; }
-    input[type="text"] { flex: 1; padding: 0.4rem 0.6rem; border: 1px solid #d1d5db; border-radius: 4px; }
-    button { padding: 0.4rem 0.9rem; background: #2563eb; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { text-align: left; padding: 0.6rem 0.5rem; border-bottom: 1px solid #e5e7eb; }
-    th { font-size: 0.85rem; text-transform: uppercase; color: #6b7280; }
-    .empty { color: #6b7280; font-style: italic; }
-    .pager { margin-top: 1rem; }
-    .alert { padding: 0.65rem 0.9rem; border-radius: 4px; margin-bottom: 1rem; }
-    .alert-ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
-    .alert-err { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
-    form.upload { margin-bottom: 1.5rem; padding: 0.9rem; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
-  </style>
-</head>
-<body>
-  <header>
-    <h1>MinVault Portail</h1>
-    <nav aria-label="Buckets autorisés">
-      {% for b in allowed_buckets %}
-      <a href="/ui/files/{{ b }}"{% if b == bucket %} class="active"{% endif %}>{{ b }}</a>
-      {% endfor %}
-    </nav>
-  </header>
-
+{% extends "base.html" %}
+{% block title %}MinVault Portail — {{ bucket }}{% endblock %}
+{% block content %}
   <h2>Fichiers dans « {{ bucket }} »</h2>
 
   {% if message %}
@@ -41,49 +10,64 @@
   <p class="alert alert-err" role="alert">{{ error }}</p>
   {% endif %}
 
-  <form class="upload" method="post" action="/ui/files/{{ bucket }}" enctype="multipart/form-data">
-    <label for="file">Fichier :</label>
-    <input id="file" name="file" type="file" required>
-    <label for="key">Clé (optionnelle) :</label>
-    <input id="key" name="key" type="text" placeholder="ex. rapports/2026/bilan.pdf">
-    <button type="submit">Envoyer</button>
-  </form>
+  <section class="panel">
+    <div class="panel-heading">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>
+      <h3>Envoyer un fichier</h3>
+    </div>
+    <form class="upload" method="post" action="/ui/files/{{ bucket }}" enctype="multipart/form-data">
+      <div class="field">
+        <label for="file">Fichier :</label>
+        <input id="file" name="file" type="file" required>
+      </div>
+      <div class="field">
+        <label for="key">Clé (optionnelle) :</label>
+        <input id="key" name="key" type="text" placeholder="ex. rapports/2026/bilan.pdf">
+      </div>
+      <button type="submit">Envoyer</button>
+    </form>
+  </section>
+  <section class="panel">
+    <div class="panel-heading"><h3>Liste des fichiers</h3></div>
+    <form class="filter" method="get" action="/ui/files/{{ bucket }}">
+      <div class="field">
+        <label for="prefix">Préfixe :</label>
+        <input id="prefix" name="prefix" type="text" value="{{ prefix }}" placeholder="ex. rapports/2026/">
+      </div>
+      <button type="submit">Filtrer</button>
+    </form>
 
-  <form class="filter" method="get" action="/ui/files/{{ bucket }}">
-    <label for="prefix">Préfixe :</label>
-    <input id="prefix" name="prefix" type="text" value="{{ prefix }}" placeholder="ex. rapports/2026/">
-    <button type="submit">Filtrer</button>
-  </form>
+    {% if items %}
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Tableau des fichiers">
+      <table>
+        <thead>
+          <tr>
+            <th>Clé</th>
+            <th>Taille (octets)</th>
+            <th>Dernière modification</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in items %}
+          <tr>
+            <td><code>{{ item.key }}</code></td>
+            <td>{{ item.size }}</td>
+            <td>{{ item.last_modified }}</td>
+            <td><a href="{{ item.download_url }}">Télécharger</a> | <a href="/ui/files/{{ bucket }}/{{ item.key | urlencode }}/versions">Versions</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">Aucun fichier trouvé.</p>
+    {% endif %}
 
-  {% if items %}
-  <table>
-    <thead>
-      <tr>
-        <th>Clé</th>
-        <th>Taille (octets)</th>
-        <th>Dernière modification</th>
-        <th>Action</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for item in items %}
-      <tr>
-        <td>{{ item.key }}</td>
-        <td>{{ item.size }}</td>
-        <td>{{ item.last_modified }}</td>
-        <td><a href="{{ item.download_url }}">Télécharger</a> | <a href="/ui/files/{{ bucket }}/{{ item.key | urlencode }}/versions">Versions</a></td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <p class="empty">Aucun fichier trouvé.</p>
-  {% endif %}
-
-  {% if is_truncated and next_continuation_token %}
-  <p class="pager">
-    <a href="/ui/files/{{ bucket }}?prefix={{ prefix | urlencode }}&amp;continuation_token={{ next_continuation_token | urlencode }}">Page suivante</a>
-  </p>
-  {% endif %}
-</body>
-</html>
+    {% if is_truncated and next_continuation_token %}
+    <p class="pager">
+      <a href="/ui/files/{{ bucket }}?prefix={{ prefix | urlencode }}&amp;continuation_token={{ next_continuation_token | urlencode }}">Page suivante</a>
+    </p>
+    {% endif %}
+  </section>
+{% endblock %}
