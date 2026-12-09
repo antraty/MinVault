@@ -11,7 +11,7 @@
 #   5. Arrêt total des 4 nœuds de Site A et lecture/SHA-256 depuis Site B.
 #   6. Redémarrage de Site A, attente de santé (minio1..4 + nginx), restauration
 #      depuis Site B et vérification finale des empreintes SHA-256.
-set -euo pipefail
+set -Eeuo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
@@ -50,7 +50,8 @@ fail() {
 }
 
 on_error() {
-  REASON="commande en echec : ${BASH_COMMAND}"
+  local status=$1 line=$2 function=$3
+  REASON="echec ligne ${line}, fonction ${function}, code ${status}"
 }
 
 ensure_site_a_running() {
@@ -74,7 +75,7 @@ finish() {
   exit "$status"
 }
 
-trap on_error ERR
+trap 'on_error "$?" "$LINENO" "${FUNCNAME[0]:-main}"' ERR
 trap finish EXIT
 
 for variable in MINIO_ROOT_USER MINIO_ROOT_PASSWORD SITE_B_USER SITE_B_PASSWORD; do
