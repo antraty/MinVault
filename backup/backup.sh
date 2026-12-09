@@ -46,7 +46,6 @@ trap 'write_status 0' ERR
 : "${BACKUP_AGENT_SECRET:?BACKUP_AGENT_SECRET est requis}"
 
 printf '\n[%s] Début de la sauvegarde MinVault\n' "$(now)"
-rm -rf "${STAGING_DIR:?}"/*
 
 for bucket in documents media logs; do
   printf 'Synchronisation rclone du bucket %s vers staging\n' "$bucket"
@@ -64,7 +63,7 @@ restic forget \
   --keep-weekly "${RESTIC_KEEP_WEEKLY:-4}" \
   --keep-monthly "${RESTIC_KEEP_MONTHLY:-6}" \
   --prune
-restic check
+restic check --read-data-subset="${RESTIC_CHECK_SUBSET:-5%}"
 
 write_status 1
 trap - ERR
