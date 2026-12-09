@@ -1,3 +1,26 @@
+x-minio-readiness: &minio-readiness
+  # /minio/health/live ne prouve que la présence du processus. Un nœud qui
+  # vient de redémarrer accepte déjà des connexions alors que ses liaisons de
+  # stockage avec les pairs ne sont pas rétablies : il peut alors répondre 404
+  # sur un objet récent en servant un ancien marqueur de suppression.
+  # /minio/health/cluster vérifie le quorum d'écriture vu par ce nœud : c'est
+  # un premier filtre nécessaire, mais il ne garantit pas que le set Erasure
+  # sert déjà des lectures cohérentes (les tests ajoutent une sonde
+  # fonctionnelle suppression + écriture + lecture sur chaque nœud).
+  # L'image Chainguard n'embarque ni curl ni wget ; /bin/sh est bash et
+  # /dev/tcp permet une requête HTTP minimale sans dépendance externe.
+  test:
+    - CMD-SHELL
+    - >-
+      exec 3<>/dev/tcp/127.0.0.1/9000 &&
+      printf 'GET /minio/health/cluster HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n' >&3 &&
+      read -r status <&3 &&
+      case "$$status" in *' 200 '*) exit 0;; *) exit 1;; esac
+  interval: 10s
+  timeout: 5s
+  retries: 5
+  start_period: 20s
+
 x-minio-common: &minio-common
   # Les images communautaires minio/minio ne sont plus publiées sur Docker
   # Hub/Quay.
@@ -25,14 +48,7 @@ x-minio-common: &minio-common
   networks:
     - minvault
   healthcheck:
-    # L’image Chainguard ne fournit pas nécessairement curl/wget ; vérifier
-    # ici que le processus MinIO reste vivant. Le workflow vérifie ensuite
-    # explicitement /minio/health/live via Nginx avant le provisioning.
-    test: ["CMD-SHELL", "kill -0 1"]
-    interval: 10s
-    timeout: 5s
-    retries: 5
-    start_period: 20s
+    <<: *minio-readiness
   security_opt:
     - no-new-privileges:true
 
@@ -94,10 +110,7 @@ services:
       audit-receiver:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "kill -0 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      <<: *minio-readiness
       start_period: 10s
     security_opt:
       - no-new-privileges:true
@@ -120,10 +133,7 @@ services:
     networks:
       - minvault
     healthcheck:
-      test: ["CMD-SHELL", "kill -0 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      <<: *minio-readiness
       start_period: 10s
     security_opt:
       - no-new-privileges:true

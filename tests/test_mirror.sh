@@ -27,6 +27,8 @@ export PATH="${HOME}/.local/bin:${PATH}"
 
 MINIO_ENDPOINT="${MINIO_ENDPOINT:-https://s3.localhost}"
 MC_INSECURE="${MC_INSECURE:-1}"
+# shellcheck source=/dev/null
+source "${ROOT_DIR}/tests/lib-minio-readiness.sh"
 MIRROR_BUCKET_PREFIX="${MIRROR_BUCKET_PREFIX:-minvault}"
 SITE_B_ENDPOINT="${MIRROR_ENDPOINT:-http://minio-backup:9000}"
 SITE_B_USER="${MIRROR_ACCESS_KEY:-${BACKUP_MINIO_ROOT_USER:-}}"
@@ -188,7 +190,7 @@ assert_site_a_encrypted() {
 }
 
 wait_for_site_a_healthy() {
-  local deadline=$((SECONDS + 120))
+  local deadline=$((SECONDS + 180))
   local svc container health
   local bucket data_ready
   local -A canary_written=()
@@ -206,6 +208,19 @@ wait_for_site_a_healthy() {
         break
       fi
     done
+    # Le healthcheck Compose couvre déjà /minio/health/cluster, mais on le
+    # revérifie explicitement nœud par nœud : un nœud peut être "online" et
+    # accepter /minio/health/live tout en n'ayant pas encore rétabli le quorum
+    # de son set Erasure. Dans cette fenêtre, une lecture peut renvoyer un
+    # ancien marqueur de suppression (404) alors que l'objet existe ailleurs.
+    if (( all_healthy == 1 )); then
+      for svc in minio1 minio2 minio3 minio4; do
+        if ! mv_minio_cluster_ready "$svc"; then
+          all_healthy=0
+          break
+        fi
+      done
+    fi
     if (( all_healthy == 1 )) && \
        curl --insecure --silent --fail "${MINIO_ENDPOINT}/minio/health/live" >/dev/null 2>&1 && \
        "${MC[@]}" admin info --json vault 2>/dev/null | jq -e '(.info.servers | length == 4) and all(.info.servers[]; .state == "online")' >/dev/null 2>&1; then
@@ -317,6 +332,12 @@ printf '5/6 Failover valide : donnees lues et verifiees sur Site B avec Site A a
 docker compose start minio1 minio2 minio3 minio4 >/dev/null
 SITE_A_STOPPED=0
 wait_for_site_a_healthy
+# Le healthcheck et `mc admin info` peuvent être verts alors qu'un nœud sert
+# encore un ancien marqueur de suppression. On exige la propriété réellement
+# utilisée par la restauration : un cycle suppression + écriture + lecture vu
+# à l'identique par les quatre nœuds.
+mv_prepare_node_aliases || fail "impossible de joindre directement les noeuds MinIO"
+mv_wait_for_read_consistency || fail "coherence lecture-apres-ecriture non etablie apres redemarrage"
 
 for bucket in "${BUCKETS[@]}"; do
   "${MC[@]}" rm "vault/${bucket}/${WITNESS_NAME}" >/dev/null 2>&1 || true
