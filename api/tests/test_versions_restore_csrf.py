@@ -107,7 +107,7 @@ def test_restore_version_uses_exact_dict_copy_source(
         "/api/v1/files/documents/dossier/doc.txt/restore",
         json={"version_id": "v1"},
         auth=auth,
-        headers={"Origin": "https://external.example"},
+        headers={"Origin": "https://portal.localhost:8443"},
     )
     assert resp.status_code == 200
     assert resp.json() == {
@@ -296,3 +296,20 @@ def test_ui_restore_special_key_redirect(
         "/ui/files/documents/doc%3F%23.txt/versions?message="
     )
     s3_stub.assert_no_pending_responses()
+
+def test_api_restore_rejects_cross_origin(client, auth):
+    response = client.post(
+        "/api/v1/files/documents/doc.txt/restore",
+        json={"version_id": "v1"}, auth=auth,
+        headers={"Origin": "https://external.example"},
+    )
+    assert response.status_code == 403
+
+
+def test_api_restore_requires_json(client, auth):
+    response = client.post(
+        "/api/v1/files/documents/doc.txt/restore",
+        content='{"version_id":"v1"}', auth=auth,
+        headers={"Content-Type": "text/plain"},
+    )
+    assert response.status_code == 415

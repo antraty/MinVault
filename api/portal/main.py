@@ -16,7 +16,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from jinja2 import Environment, PackageLoader
 from prometheus_client import CONTENT_TYPE_LATEST
 from pydantic import BaseModel
@@ -86,6 +86,21 @@ def create_app(
                     route=route,
                     status=str(status_code),
                 ).inc()
+
+    @app.middleware("http")
+    async def protect_api_writes(request: Request, call_next):
+        if request.method == "POST" and request.url.path.startswith("/api/v1/files/"):
+            try:
+                require_same_origin(request)
+            except HTTPException as exc:
+                return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
+            if request.url.path.endswith("/restore"):
+                media_type = request.headers.get("content-type", "").split(";", 1)[0]
+                if media_type.strip().lower() != "application/json":
+                    return JSONResponse(
+                        {"detail": "Content-Type application/json requis"}, status_code=415
+                    )
+        return await call_next(request)
 
     @app.get(
         "/health",
