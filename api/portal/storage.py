@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import tempfile
+import os
 from typing import Any
 
 import boto3
@@ -14,6 +14,8 @@ from botocore.exceptions import (
     ReadTimeoutError,
 )
 from fastapi import HTTPException, UploadFile, status
+
+from starlette.concurrency import run_in_threadpool
 
 from .config import Settings
 from .metrics import PortalMetrics
@@ -195,40 +197,31 @@ class PortalStorage:
         file: UploadFile,
         key: str | None = None,
     ) -> dict[str, Any]:
-        """Lit l'upload par blocs de 1 Mio et rejette en 413 au-delà du plafond."""
+        """Réutilise le spool reçu et transfère vers S3 hors de la boucle async."""
         raw_key = key.strip() if key is not None else ""
         if not raw_key:
             raw_key = (file.filename or "").strip()
         target_key = validate_object_key(raw_key)
         content_type = file.content_type or "application/octet-stream"
 
-        total_bytes = 0
-        with tempfile.SpooledTemporaryFile(
-            max_size=SPOOL_MAX_BYTES, mode="w+b"
-        ) as spool:
-            while True:
-                chunk = await file.read(UPLOAD_CHUNK_BYTES)
-                if not chunk:
-                    break
-                total_bytes += len(chunk)
-                if total_bytes > self._settings.max_upload_bytes:
-                    raise HTTPException(
-                        status_code=413,
-                        detail="fichier trop volumineux",
-                    )
-                spool.write(chunk)
+        source = file.file
+        source.seek(0, os.SEEK_END)
+        total_bytes = source.tell()
+        source.seek(0)
+        if total_bytes > self._settings.max_upload_bytes:
+            raise HTTPException(status_code=413, detail="fichier trop volumineux")
 
-            spool.seek(0)
-            try:
-                response = self._internal.put_object(
-                    Bucket=bucket,
-                    Key=target_key,
-                    Body=spool,
-                    ContentLength=total_bytes,
-                    ContentType=content_type,
-                )
-            except (ClientError, BotoCoreError) as exc:
-                self._raise_for_s3_error("put_object", exc)
+        try:
+            response = await run_in_threadpool(
+                self._internal.put_object,
+                Bucket=bucket,
+                Key=target_key,
+                Body=source,
+                ContentLength=total_bytes,
+                ContentType=content_type,
+            )
+        except (ClientError, BotoCoreError) as exc:
+            self._raise_for_s3_error("put_object", exc)
 
         self._metrics.upload_bytes.inc(total_bytes)
         return {
