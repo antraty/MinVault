@@ -332,13 +332,6 @@ printf '5/6 Failover valide : donnees lues et verifiees sur Site B avec Site A a
 docker compose start minio1 minio2 minio3 minio4 >/dev/null
 SITE_A_STOPPED=0
 wait_for_site_a_healthy
-# Le healthcheck et `mc admin info` peuvent être verts alors qu'un nœud sert
-# encore un ancien marqueur de suppression. On exige la propriété réellement
-# utilisée par la restauration : un cycle suppression + écriture + lecture vu
-# à l'identique par les quatre nœuds.
-mv_prepare_node_aliases || fail "impossible de joindre directement les noeuds MinIO"
-mv_wait_for_read_consistency || fail "coherence lecture-apres-ecriture non etablie apres redemarrage"
-
 for bucket in "${BUCKETS[@]}"; do
   "${MC[@]}" rm "vault/${bucket}/${WITNESS_NAME}" >/dev/null 2>&1 || true
 done

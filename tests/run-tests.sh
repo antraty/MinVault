@@ -60,12 +60,13 @@ until [[ "$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q
   fi
   sleep 2
 done
-# Comme dans test_mirror.sh : les endpoints de santé ne garantissent pas la
-# convergence du set Erasure. Vérifier un vrai cycle suppression + écriture +
-# lecture sur chaque nœud avant de solliciter le portail.
-mv_prepare_node_aliases || { printf 'FAIL: alias des noeuds MinIO indisponibles\n' >&2; exit 1; }
-mv_wait_for_read_consistency || { printf 'FAIL: coherence MinIO non etablie apres le test de panne\n' >&2; exit 1; }
+# La vérification de cohérence fonctionnelle est réalisée par le canari de
+# restauration de test_mirror.sh : lecture du nouvel objet sur chaque nœud et
+# via la passerelle Nginx.
 trap - EXIT
+
+
+
 
 if [[ -n "$(docker compose ps -q api 2>/dev/null || true)" ]]; then
   bash ./tests/test_portal.sh
