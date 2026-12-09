@@ -88,11 +88,14 @@ printf "%s\n%s\n" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" | "${MC[@]}" alias s
 ensure_policy() {
   local policy_name="$1"
   local policy_file="$2"
-  if ! "${MC[@]}" admin policy info "$MINIO_ALIAS" "$policy_name" >/dev/null 2>&1; then
+  local current desired
+  desired="$(jq -Sc 'walk(if type == "array" then sort else . end)' "$POLICY_DIR/$policy_file")"
+  current="$("${MC[@]}" admin policy info --json "$MINIO_ALIAS" "$policy_name" 2>/dev/null | jq -Sc '.policyInfo.Policy | walk(if type == "array" then sort else . end)')" || current=""
+  if [[ "$current" != "$desired" ]]; then
     "${MC[@]}" admin policy create "$MINIO_ALIAS" "$policy_name" "$POLICY_DIR/$policy_file"
-    printf 'Politique créée : %s\n' "$policy_name"
+    printf 'Politique synchronisée : %s\n' "$policy_name"
   else
-    printf 'Politique déjà présente : %s\n' "$policy_name"
+    printf 'Politique inchangée : %s\n' "$policy_name"
   fi
 }
 
@@ -129,11 +132,24 @@ for bucket in documents media logs backups; do
   fi
   "${MC[@]}" anonymous set none "$MINIO_ALIAS/$bucket" >/dev/null
   "${MC[@]}" version enable "$MINIO_ALIAS/$bucket" >/dev/null
-  # Nettoyage des anciennes versions.
-  "${MC[@]}" ilm rule add "$MINIO_ALIAS/$bucket" \
-    --noncurrent-expire-days 30 \
-    --expire-delete-marker >/dev/null 2>&1 || \
-    printf 'Avertissement: règle ILM à vérifier pour %s (syntaxe mc variable selon version).\n' "$bucket" >&2
+  # Conserver les règles distinctes, dédupliquer les configurations identiques.
+  lifecycle="$("${MC[@]}" ilm rule ls --json "$MINIO_ALIAS/$bucket")" || {
+    jq -e '.error.cause.error.Code == "NoSuchLifecycleConfiguration"' <<<"$lifecycle" >/dev/null || exit 1
+    lifecycle='{"config":{"Rules":[]}}'
+  }
+  current_rules="$(jq -Sc '.config' <<<"$lifecycle")"
+  desired_rules="$(jq -Sc '
+    .config | .Rules |= unique_by(del(.ID)) |
+    if any(.Rules[]; (del(.ID) == {
+      Expiration:{ExpiredObjectDeleteMarker:true},
+      NoncurrentVersionExpiration:{NoncurrentDays:30},Status:"Enabled"}))
+    then . else .Rules += [{ID:"minvault-noncurrent-30d",
+      Expiration:{ExpiredObjectDeleteMarker:true},
+      NoncurrentVersionExpiration:{NoncurrentDays:30},Status:"Enabled"}] end
+  ' <<<"$lifecycle")"
+  if [[ "$current_rules" != "$desired_rules" ]]; then
+    printf '%s\n' "$desired_rules" | "${MC[@]}" ilm rule import "$MINIO_ALIAS/$bucket"
+  fi
   printf 'Bucket sécurisé et versionné : %s\n' "$bucket"
 done
 
