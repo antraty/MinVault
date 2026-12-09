@@ -4,8 +4,6 @@ x-minio-common: &minio-common
   # Chainguard fournit une image publique maintenue et compatible MinIO.
   image: cgr.dev/chainguard/minio@sha256:16b824a0016ffad3dfa8b059755f83800aa42ca68fe86f1782cabd0c5a16d322
   restart: unless-stopped
-  env_file:
-    - .env
   environment:
     MINIO_ROOT_USER: >-
       ${MINIO_ROOT_USER:?MINIO_ROOT_USER doit être défini dans .env}
@@ -72,8 +70,6 @@ services:
     container_name: minvault-minio-backup
     hostname: minio-backup
     restart: unless-stopped
-    env_file:
-      - .env
     environment:
       MINIO_ROOT_USER: >-
         ${BACKUP_MINIO_ROOT_USER:?BACKUP_MINIO_ROOT_USER doit être
@@ -206,9 +202,8 @@ services:
         condition: service_healthy
       minio-backup:
         condition: service_healthy
-    env_file:
-      - .env
     environment:
+      APP_DOCS_SECRET: ${APP_DOCS_SECRET:-}
       BACKUP_AGENT_SECRET: >-
         ${BACKUP_AGENT_SECRET:?BACKUP_AGENT_SECRET doit être défini
         dans .env}
@@ -248,6 +243,7 @@ services:
         ${BACKUP_MINIO_ROOT_PASSWORD:?BACKUP_MINIO_ROOT_PASSWORD doit
         être défini dans .env}
       BACKUP_CRON: ${BACKUP_CRON:-0 2 * * *}
+      RESTIC_CHECK_SUBSET: ${RESTIC_CHECK_SUBSET:-5%}
       RESTIC_KEEP_DAILY: ${RESTIC_KEEP_DAILY:-7}
       RESTIC_KEEP_WEEKLY: ${RESTIC_KEEP_WEEKLY:-4}
       RESTIC_KEEP_MONTHLY: ${RESTIC_KEEP_MONTHLY:-6}
