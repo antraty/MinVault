@@ -472,3 +472,18 @@ La version est validée lorsque :
 14. `restore.sh` restaure un snapshot vers une cible locale ;
 15. `restore-test.sh` affiche `RESULT: PASS` avec des checksums identiques ;
 16. le test produit des mesures RTO et RPO.
+
+### Migration des verrous backup et miroir
+
+Avant le premier démarrage de la nouvelle version, arrêter les tâches de sauvegarde
+et de miroir, puis supprimer leurs anciens répertoires de verrou vides :
+
+```sh
+docker compose run --rm backup rmdir /run/minvault/backup.lock /run/minvault/mirror.lock
+```
+
+Cette migration est manuelle et ne doit jamais être exécutée pendant une tâche.
+Les nouveaux verrous utilisent `flock` : le noyau libère le verrou à la fermeture
+du descripteur, y compris si le conteneur est tué. Le fichier reste présent ;
+sa présence ne signifie pas qu'une tâche est active. Aucun verrou périmé
+n'est à supprimer manuellement.

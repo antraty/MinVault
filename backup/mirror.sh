@@ -2,7 +2,7 @@
 set -euo pipefail
 
 STATUS_DIR="${STATUS_DIR:-/status}"
-LOCK_DIR="${MIRROR_LOCK_DIR:-/run/minvault/mirror.lock}"
+LOCK_FILE="${MIRROR_LOCK_FILE:-/run/minvault/mirror.lock}"
 LOG_FILE="${MIRROR_LOG_FILE:-/var/log/minvault/mirror.log}"
 MIRROR_ENDPOINT="${MIRROR_ENDPOINT-}"
 MIRROR_PROVIDER="${MIRROR_PROVIDER:-Minio}"
@@ -33,13 +33,13 @@ if [[ -z "${RCLONE_CONFIG_VAULT_SECRET_ACCESS_KEY:-}" ]]; then
   export RCLONE_CONFIG_VAULT_SECRET_ACCESS_KEY="${BACKUP_AGENT_SECRET:?BACKUP_AGENT_SECRET est requis}"
 fi
 
-mkdir -p "$(dirname "$LOCK_DIR")" "$STATUS_DIR" "$(dirname "$LOG_FILE")"
-mkdir "$LOCK_DIR" 2>/dev/null || {
-  printf '%s miroir déjà en cours\n' "$(now)" >&2
+mkdir -p "$(dirname "$LOCK_FILE")" "$STATUS_DIR" "$(dirname "$LOG_FILE")"
+mkdir -p "$(dirname "$LOCK_FILE")"
+exec 9>"$LOCK_FILE"
+if ! flock -n 9; then
+  printf '%s opération déjà en cours\n' "$(now)" >&2
   exit 75
-}
-cleanup() { rmdir "$LOCK_DIR" 2>/dev/null || true; }
-trap cleanup EXIT
+fi
 
 exec >> >(tee -a "$LOG_FILE") 2>&1
 

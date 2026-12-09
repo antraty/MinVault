@@ -3,7 +3,7 @@ set -euo pipefail
 
 STAGING_DIR="${STAGING_DIR:-/staging}"
 STATUS_DIR="${STATUS_DIR:-/status}"
-LOCK_DIR="${LOCK_DIR:-/run/minvault/backup.lock}"
+LOCK_FILE="${LOCK_FILE:-/run/minvault/backup.lock}"
 LOG_FILE="${LOG_FILE:-/var/log/minvault/backup.log}"
 STARTED_AT="$(date +%s)"
 
@@ -11,12 +11,12 @@ now() {
   date -u '+%Y-%m-%dT%H:%M:%SZ'
 }
 
-mkdir "$LOCK_DIR" 2>/dev/null || {
-  printf '%s backup déjà en cours\n' "$(now)" >&2
+mkdir -p "$(dirname "$LOCK_FILE")"
+exec 9>"$LOCK_FILE"
+if ! flock -n 9; then
+  printf '%s opération déjà en cours\n' "$(now)" >&2
   exit 75
-}
-cleanup() { rmdir "$LOCK_DIR" 2>/dev/null || true; }
-trap cleanup EXIT
+fi
 
 mkdir -p "$STAGING_DIR" "$STATUS_DIR" "$(dirname "$LOG_FILE")"
 exec >> >(tee -a "$LOG_FILE") 2>&1
