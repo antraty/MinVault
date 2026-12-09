@@ -38,6 +38,15 @@ mc --insecure stat vault/documents/v08-failover-test.md >/dev/null
 ok="OK: failover MinIO conserve lecture/ecriture pendant l'arret d'un nœud"
 printf '%s\n' "$ok"
 
+# Remettre minio1 en service avant de tester le portail, qui s'y connecte directement
+docker compose start minio1 >/dev/null
+for i in $(seq 1 30); do
+  if [[ "$(docker inspect -f '{{.State.Health.Status}}' minvault-minio1 2>/dev/null)" == "healthy" ]]; then
+    break
+  fi
+  sleep 1
+done
+
 if [[ -n "$(docker compose ps -q api 2>/dev/null || true)" ]]; then
   bash ./tests/test_portal.sh
 else
