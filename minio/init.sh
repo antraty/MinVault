@@ -66,6 +66,23 @@ if [[ "$MC_INSECURE" == "1" ]]; then
   MC+=(--insecure)
 fi
 
+# `docker compose up -d` rend la main avant que Nginx et MinIO soient prêts.
+# Attendre l'endpoint réel évite un échec de provisioning au premier lancement
+# sur des volumes vides, sans délai fixe arbitraire.
+wait_for_minio_endpoint() {
+  local deadline=$((SECONDS + 120))
+  until curl --insecure --silent --fail \
+    "${MINIO_ENDPOINT}/minio/health/cluster" >/dev/null 2>&1; do
+    if (( SECONDS >= deadline )); then
+      printf 'Erreur: MinIO n’est pas prêt après 120 s (%s)\n' \
+        "$MINIO_ENDPOINT" >&2
+      exit 1
+    fi
+    sleep 1
+  done
+}
+
+wait_for_minio_endpoint
 "${MC[@]}" alias set "$MINIO_ALIAS" "$MINIO_ENDPOINT" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
 
 ensure_policy() {
