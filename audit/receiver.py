@@ -1,4 +1,5 @@
 import gzip
+import hmac
 import json
 import logging
 import os
@@ -134,6 +135,13 @@ class Receiver(BaseHTTPRequestHandler):
         target = urlsplit(self.path)
         if target.path != "/audit":
             self.respond(404)
+            return
+        token = os.environ.get("MINIO_AUDIT_WEBHOOK_AUTH_TOKEN", "")
+        if not token or not hmac.compare_digest(
+            self.headers.get("Authorization", "").encode(), token.encode()
+        ):
+            self.close_connection = True
+            self.respond(401, b"Unauthorized\n")
             return
         source = parse_qs(target.query, keep_blank_values=True).get(
             "source", [os.environ.get("SOURCE", "")]

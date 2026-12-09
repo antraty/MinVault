@@ -13,6 +13,7 @@ x-minio-common: &minio-common
       ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD doit être défini
       dans .env}
     MINIO_PROMETHEUS_AUTH_TYPE: ${MINIO_PROMETHEUS_AUTH_TYPE:-public}
+    MINIO_AUDIT_WEBHOOK_AUTH_TOKEN: ${MINIO_AUDIT_WEBHOOK_AUTH_TOKEN:-}
     MINIO_AUDIT_WEBHOOK_ENABLE: "on"
     MINIO_AUDIT_WEBHOOK_ENDPOINT: "http://audit-receiver:9102/audit?source=primary"
     # Chiffrement au repos obligatoire : la pile ne démarre pas sans la clé.
@@ -80,6 +81,7 @@ services:
       MINIO_ROOT_PASSWORD: >-
         ${BACKUP_MINIO_ROOT_PASSWORD:?BACKUP_MINIO_ROOT_PASSWORD doit
         être défini dans .env}
+      MINIO_AUDIT_WEBHOOK_AUTH_TOKEN: ${MINIO_AUDIT_WEBHOOK_AUTH_TOKEN:-}
       MINIO_AUDIT_WEBHOOK_ENABLE: "on"
       MINIO_AUDIT_WEBHOOK_ENDPOINT: "http://audit-receiver:9102/audit?source=backup"
       # Même clé maître que le cluster : une seule clé, un seul secret à
@@ -131,6 +133,8 @@ services:
       - no-new-privileges:true
 
   audit-receiver:
+    environment:
+      MINIO_AUDIT_WEBHOOK_AUTH_TOKEN: ${MINIO_AUDIT_WEBHOOK_AUTH_TOKEN:-}
     build:
       context: ./audit
     restart: unless-stopped
