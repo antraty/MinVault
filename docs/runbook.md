@@ -495,3 +495,11 @@ Avant tout déploiement, remplacer le placeholder de
 MinIO et le récepteur doivent recevoir exactement la même valeur.
 Une valeur vide ou différente entraîne des réponses HTTP 401 du récepteur :
 les événements ne sont pas journalisés, même si les sondes de santé restent vertes.
+
+### Permissions du test de versionnage
+
+`test_versioning.sh` écrit les deux versions avec `app-docs`, puis utilise
+l'alias administrateur `vault` pour inspecter et purger uniquement sa clé témoin.
+`rw-documents` reste volontairement privé de `ListBucketVersions` et de
+`DeleteObjectVersion` : une application compromise ne doit pas pouvoir effacer
+l'historique. Le compte administrateur est réservé ici au banc d'intégration.
