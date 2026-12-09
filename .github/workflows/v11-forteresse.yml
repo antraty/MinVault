@@ -97,8 +97,7 @@ jobs:
           set -a
           . ./.env
           set +a
-          mc --insecure alias set vault https://s3.localhost:8443 \
-            "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
+          printf "%s\n%s\n" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" | mc --insecure alias set vault https://s3.localhost:8443 >/dev/null
           cluster_ready=0
           for attempt in {1..20}; do
             if mc --insecure admin info --json vault 2>/dev/null \

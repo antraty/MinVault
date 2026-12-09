@@ -169,7 +169,7 @@ if [[ "$MC_INSECURE" == "1" ]]; then
   MC+=(--insecure)
 fi
 
-if ! "${MC[@]}" alias set "$MINIO_ALIAS" "$MINIO_ENDPOINT" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null; then
+if ! printf "%s\n%s\n" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" | "${MC[@]}" alias set "$MINIO_ALIAS" "$MINIO_ENDPOINT" >/dev/null; then
   printf 'Erreur: impossible de configurer alias mc %s (%s).\n' "$MINIO_ALIAS" "$MINIO_ENDPOINT" >&2
   exit 1
 fi
@@ -203,7 +203,7 @@ if "${MC[@]}" admin user info "$MINIO_ALIAS" "$account" >/dev/null 2>&1; then
   fi
 fi
 
-if ! "${MC[@]}" admin user add "$MINIO_ALIAS" "$account" "$new_secret" >/dev/null; then
+if ! printf "%s\n%s\n" "$account" "$new_secret" | "${MC[@]}" admin user add "$MINIO_ALIAS" >/dev/null; then
   printf 'Erreur: échec de création du compte %s dans MinIO (mc admin user add); .env conservé intact.\n' "$account" >&2
   exit 1
 fi
@@ -241,8 +241,7 @@ export "${secret_var}=${new_secret}"
 
 if [[ -n "$consumer_service" ]]; then
   printf 'Recréation du conteneur %s pour charger le nouveau secret...\n' "$consumer_service"
-  if ! env "${secret_var}=${new_secret}" \
-    docker compose --env-file "${ROOT_DIR}/.env" \
+  if ! docker compose --env-file "${ROOT_DIR}/.env" \
     up -d --no-deps --force-recreate "$consumer_service"; then
     printf 'Erreur: échec de recréation du conteneur %s.\n' "$consumer_service" >&2
     exit 1

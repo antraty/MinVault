@@ -83,7 +83,7 @@ wait_for_minio_endpoint() {
 }
 
 wait_for_minio_endpoint
-"${MC[@]}" alias set "$MINIO_ALIAS" "$MINIO_ENDPOINT" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
+printf "%s\n%s\n" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" | "${MC[@]}" alias set "$MINIO_ALIAS" "$MINIO_ENDPOINT" >/dev/null
 
 ensure_policy() {
   local policy_name="$1"
@@ -100,7 +100,7 @@ ensure_user() {
   local access_key="$1"
   local secret_key="$2"
   if ! "${MC[@]}" admin user info "$MINIO_ALIAS" "$access_key" >/dev/null 2>&1; then
-    "${MC[@]}" admin user add "$MINIO_ALIAS" "$access_key" "$secret_key"
+    printf "%s\n%s\n" "$access_key" "$secret_key" | "${MC[@]}" admin user add "$MINIO_ALIAS"
     printf 'Utilisateur créé : %s\n' "$access_key"
   else
     printf 'Utilisateur déjà présent : %s\n' "$access_key"
