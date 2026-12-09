@@ -149,10 +149,10 @@ services:
         - -c
         - >-
           import urllib.request;
-          urllib.request.urlopen('http://127.0.0.1:9102/health', timeout=2)
+          urllib.request.urlopen('http://127.0.0.1:9102/health', timeout=5)
       interval: 5s
-      timeout: 3s
-      retries: 5
+      timeout: 10s
+      retries: 6
       start_period: 3s
     security_opt:
       - no-new-privileges:true

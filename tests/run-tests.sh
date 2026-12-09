@@ -15,6 +15,10 @@ export MC_INSECURE="${MC_INSECURE:-1}"
 export NGINX_HTTP_PORT="${NGINX_HTTP_PORT:-80}"
 export NGINX_HTTPS_PORT="${NGINX_HTTPS_PORT:-443}"
 
+# compose run backup ne démarre ni Nginx ni les quatre nœuds.
+# Attendre la pile complète avant le provisioning et les assertions.
+docker compose up -d --build --wait --wait-timeout 180
+
 ./minio/init.sh
 ./scripts/smoke-test.sh
 ./tests/test_policies.sh
