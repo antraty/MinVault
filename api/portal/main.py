@@ -21,7 +21,14 @@ from jinja2 import Environment, PackageLoader
 from prometheus_client import CONTENT_TYPE_LATEST
 from pydantic import BaseModel
 
-from .auth import build_auth_dependency
+from .auth import (
+    SESSION_COOKIE,
+    SESSION_TTL_SECONDS,
+    build_auth_dependency,
+    create_session_token,
+    credentials_are_valid,
+    session_username,
+)
 from .config import Settings
 from .metrics import PortalMetrics
 from .storage import PortalStorage
@@ -67,6 +74,31 @@ def create_app(
     app.state.storage = portal_storage
     app.state.jinja = jinja_env
 
+    def safe_next_path(value: str | None) -> str:
+        """Keep post-login redirects inside the portal."""
+        if (
+            value
+            and value.startswith("/ui/")
+            and not value.startswith("//")
+            and "\\" not in value
+        ):
+            return value
+        if value == "/ui":
+            return value
+        return "/ui"
+
+    def require_ui_session(request: Request) -> str:
+        username = session_username(cfg, request.cookies.get(SESSION_COOKIE))
+        if username:
+            return username
+        query = request.url.query
+        destination = request.url.path + (f"?{query}" if query else "")
+        login_url = "/login?" + urlencode({"next": safe_next_path(destination)})
+        raise HTTPException(
+            status_code=status.HTTP_303_SEE_OTHER,
+            headers={"Location": login_url},
+        )
+
     @app.middleware("http")
     async def record_http_metrics(request: Request, call_next):
         started = time.perf_counter()
@@ -110,6 +142,53 @@ def create_app(
     )
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/login", response_class=HTMLResponse, include_in_schema=False)
+    def login_page(
+        request: Request, next: str = "/ui"
+    ) -> Response:
+        destination = safe_next_path(next)
+        if session_username(cfg, request.cookies.get(SESSION_COOKIE)):
+            return RedirectResponse(destination, status_code=status.HTTP_303_SEE_OTHER)
+        template = jinja_env.get_template("login.html")
+        return HTMLResponse(template.render(next=destination, error=None))
+
+    @app.post("/login", response_class=HTMLResponse, include_in_schema=False)
+    def login(
+        request: Request,
+        username: Annotated[str, Form()],
+        password: Annotated[str, Form()],
+        next: Annotated[str, Form()] = "/ui",
+    ) -> Response:
+        require_same_origin(request)
+        destination = safe_next_path(next)
+        if not credentials_are_valid(cfg, username, password):
+            template = jinja_env.get_template("login.html")
+            return HTMLResponse(
+                template.render(
+                    next=destination,
+                    error="Identifiant ou mot de passe incorrect.",
+                ),
+                status_code=status.HTTP_401_UNAUTHORIZED,
+            )
+        response = RedirectResponse(destination, status_code=status.HTTP_303_SEE_OTHER)
+        response.set_cookie(
+            key=SESSION_COOKIE,
+            value=create_session_token(cfg, username),
+            max_age=SESSION_TTL_SECONDS,
+            httponly=True,
+            secure=cfg.public_url.lower().startswith("https://"),
+            samesite="lax",
+            path="/",
+        )
+        return response
+
+    @app.post("/logout", include_in_schema=False)
+    def logout(request: Request) -> RedirectResponse:
+        require_same_origin(request)
+        response = RedirectResponse("/login", status_code=status.HTTP_303_SEE_OTHER)
+        response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, samesite="lax")
+        return response
 
     @app.get("/metrics", include_in_schema=False)
     def prometheus_metrics() -> Response:
@@ -226,7 +305,7 @@ def create_app(
     @app.get(
         "/ui",
         include_in_schema=False,
-        dependencies=[Depends(require_auth)],
+        dependencies=[Depends(require_ui_session)],
     )
     def ui_root() -> RedirectResponse:
         default_bucket = (
@@ -243,7 +322,7 @@ def create_app(
         "/ui/files/{bucket}",
         response_class=HTMLResponse,
         include_in_schema=False,
-        dependencies=[Depends(require_auth)],
+        dependencies=[Depends(require_ui_session)],
     )
     def ui_list_files(
         bucket: Annotated[str, Depends(validate_bucket)],
@@ -282,7 +361,7 @@ def create_app(
     @app.post(
         "/ui/files/{bucket}",
         include_in_schema=False,
-        dependencies=[Depends(require_auth), Depends(require_same_origin)],
+        dependencies=[Depends(require_ui_session), Depends(require_same_origin)],
     )
     async def ui_upload_file(
         bucket: Annotated[str, Depends(validate_bucket)],
@@ -307,7 +386,7 @@ def create_app(
         "/ui/files/{bucket}/{key:path}/versions",
         response_class=HTMLResponse,
         include_in_schema=False,
-        dependencies=[Depends(require_auth)],
+        dependencies=[Depends(require_ui_session)],
     )
     def ui_list_versions(
         bucket: Annotated[str, Depends(validate_bucket)],
@@ -340,7 +419,7 @@ def create_app(
     @app.post(
         "/ui/files/{bucket}/{key:path}/restore",
         include_in_schema=False,
-        dependencies=[Depends(require_auth), Depends(require_same_origin)],
+        dependencies=[Depends(require_ui_session), Depends(require_same_origin)],
     )
     def ui_restore_version(
         bucket: Annotated[str, Depends(validate_bucket)],
