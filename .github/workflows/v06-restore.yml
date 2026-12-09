@@ -2,7 +2,7 @@ name: v0.6 restore verification
 
 on:
   push:
-    branches: [manus]
+    branches: [manus, main]
   workflow_dispatch:
 
 permissions:

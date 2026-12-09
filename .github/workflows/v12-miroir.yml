@@ -2,9 +2,9 @@ name: v1.2 mirror and failover
 
 on:
   push:
-    branches: [manus]
+    branches: [manus, main]
   pull_request:
-    branches: [manus]
+    branches: [manus, main]
   workflow_dispatch:
 
 permissions:

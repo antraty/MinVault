@@ -2,7 +2,7 @@ name: v1.3 portal integration
 
 on:
   push:
-    branches: [manus]
+    branches: [manus, main]
   pull_request:
   workflow_dispatch:
 

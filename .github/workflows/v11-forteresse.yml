@@ -2,9 +2,9 @@ name: v1.1 forensic audit
 
 on:
   push:
-    branches: [manus]
+    branches: [manus, main]
   pull_request:
-    branches: [manus]
+    branches: [manus, main]
   workflow_dispatch:
 
 permissions:

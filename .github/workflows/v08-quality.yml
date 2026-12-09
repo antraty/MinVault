@@ -2,7 +2,7 @@ name: v0.8 quality integration
 
 on:
   push:
-    branches: [manus]
+    branches: [manus, main]
   workflow_dispatch:
 
 permissions:
