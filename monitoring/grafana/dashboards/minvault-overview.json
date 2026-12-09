@@ -46,7 +46,7 @@
       "title": "Alertes actives",
       "id": 5,
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
-      "options": {"show": "current", " maxItems": 20, "sortOrder": 1, "dashboardAlerts": false}
+      "options": {"show": "current", "maxItems": 20, "sortOrder": 1, "dashboardAlerts": false}
     }
   ],
   "schemaVersion": 39,

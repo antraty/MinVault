@@ -16,8 +16,8 @@ groups:
       - alert: MinIOClusterCapacityLow
         expr: |
           (
-            minio_cluster_capacity_usable_free_bytes
-            / minio_cluster_capacity_usable_total_bytes
+            min(minio_cluster_capacity_usable_free_bytes)
+            / min(minio_cluster_capacity_usable_total_bytes)
           ) < 0.20
         for: 10m
         labels:
