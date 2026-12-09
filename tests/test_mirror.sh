@@ -41,6 +41,7 @@ REASON=""
 SITE_A_STOPPED=0
 TIMESTAMP="$(date +%s)-$$"
 WITNESS_NAME="mirror-e2e-${TIMESTAMP}.txt"
+READINESS_NAME="mirror-readiness-${TIMESTAMP}.txt"
 BUCKETS=(documents media logs)
 
 fail() {
@@ -110,6 +111,30 @@ site_b_mc() {
     ' -- "$@"
 }
 
+site_a_nodes_can_read() {
+  local bucket="$1" object="$2" expected_file="$3" binary
+  binary="$(command -v mc)"
+  if readlink -f "$binary" >/dev/null 2>&1; then
+    binary="$(readlink -f "$binary")"
+  fi
+  docker run --rm --interactive \
+    --network "$BACKUP_MC_NETWORK" \
+    --env MINIO_ROOT_USER \
+    --env MINIO_ROOT_PASSWORD \
+    --volume "${binary}:/usr/local/bin/mc:ro" \
+    --volume "${expected_file}:/tmp/minvault-expected.txt:ro" \
+    "$BACKUP_MC_IMAGE" sh -c '
+      bucket="$1"
+      object="$2"
+      for node in minio1 minio2 minio3 minio4; do
+        mc alias set node "http://$node:9000" \
+          "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null &&
+        mc cat "node/$bucket/$object" >/tmp/minvault-actual.txt || exit 1
+        cmp -s /tmp/minvault-expected.txt /tmp/minvault-actual.txt || exit 1
+      done
+    ' -- "$bucket" "$object"
+}
+
 backup_running() {
   [[ -n "$(docker compose ps --status running -q backup 2>/dev/null || true)" ]]
 }
@@ -164,6 +189,8 @@ assert_site_a_encrypted() {
 wait_for_site_a_healthy() {
   local deadline=$((SECONDS + 120))
   local svc container health
+  local bucket data_ready
+  local -A canary_written=()
   while (( SECONDS < deadline )); do
     local all_healthy=1
     for svc in minio1 minio2 minio3 minio4 nginx; do
@@ -181,12 +208,36 @@ wait_for_site_a_healthy() {
     if (( all_healthy == 1 )) && \
        curl --insecure --silent --fail "${MINIO_ENDPOINT}/minio/health/live" >/dev/null 2>&1 && \
        "${MC[@]}" admin info --json vault 2>/dev/null | jq -e '(.info.servers | length == 4) and all(.info.servers[]; .state == "online")' >/dev/null 2>&1; then
-      printf 'Site A et passerelle Nginx retablis et sains.\n'
-      return 0
+      data_ready=1
+      for bucket in "${BUCKETS[@]}"; do
+        if [[ "${canary_written[$bucket]:-0}" != 1 ]]; then
+          if "${MC[@]}" cp "$TMP_DIR/src/${bucket}.txt" \
+            "vault/${bucket}/${READINESS_NAME}" >/dev/null 2>&1; then
+            canary_written[$bucket]=1
+          fi
+        fi
+        if [[ "${canary_written[$bucket]:-0}" != 1 ]] || \
+           ! site_a_nodes_can_read "$bucket" "$READINESS_NAME" \
+             "$TMP_DIR/src/${bucket}.txt" >/dev/null 2>&1 || \
+           ! "${MC[@]}" cat "vault/${bucket}/${READINESS_NAME}" \
+             >"$TMP_DIR/site-a-gateway-${bucket}.txt" 2>/dev/null || \
+           ! cmp -s "$TMP_DIR/src/${bucket}.txt" \
+             "$TMP_DIR/site-a-gateway-${bucket}.txt"; then
+          data_ready=0
+          break
+        fi
+      done
+      if (( data_ready == 1 )); then
+        for bucket in "${BUCKETS[@]}"; do
+          "${MC[@]}" rm "vault/${bucket}/${READINESS_NAME}" >/dev/null 2>&1 || true
+        done
+        printf 'Site A et passerelle Nginx retablis; objets neufs lus sur les quatre noeuds pour chaque bucket.\n'
+        return 0
+      fi
     fi
     sleep 3
   done
-  fail "Site A ou passerelle Nginx non sains apres redemarrage"
+  fail "Site A, ses noeuds de donnees ou passerelle Nginx non sains apres redemarrage (120s)"
 }
 
 mkdir -p "$TMP_DIR/src" "$TMP_DIR/siteb" "$TMP_DIR/restored"
