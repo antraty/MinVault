@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT_DIR"
+
+usage() {
+  cat <<'EOF'
+MinVault — commandes utilisateur
+
+Usage: ./minvault COMMANDE
+
+Commandes:
+  install         Préparer les secrets, démarrer MinVault et initialiser le stockage
+  start           Démarrer MinVault
+  stop            Arrêter MinVault sans supprimer les données
+  status          Afficher l’état des services et le lien du portail
+  mirror          Configurer un miroir, notamment sur un deuxième ordinateur
+  mirror-run      Lancer une copie miroir maintenant
+  mirror-status   Afficher l’état de la dernière copie miroir
+  help            Afficher cette aide
+EOF
+}
+
+fail() {
+  printf 'Erreur : %s\n' "$1" >&2
+  exit 1
+}
+
+check_docker() {
+  command -v docker >/dev/null 2>&1 || fail "Docker n’est pas installé. Installez Docker Desktop ou Docker Engine, puis relancez cette commande."
+  docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 est requis (commande « docker compose »)."
+  docker info >/dev/null 2>&1 || fail "Docker est installé mais son moteur n’est pas démarré. Démarrez Docker, puis relancez cette commande."
+}
+
+check_installer_tools() {
+  command -v openssl >/dev/null 2>&1 || fail "OpenSSL est requis pour générer les certificats et secrets."
+  command -v mc >/dev/null 2>&1 || fail "Le client MinIO « mc » est requis pour initialiser le stockage. Consultez https://min.io/docs/minio/linux/reference/minio-mc.html."
+}
+
+read_env_var() {
+  local key="$1"
+  [[ -f .env ]] || return 0
+  awk -F= -v k="$key" '$1 == k { value = substr($0, index($0, "=") + 1); gsub(/^"|"$/, "", value); print value; exit }' .env
+}
+
+write_env_var() {
+  local key="$1" value="$2" encoded="$2" tmp
+  [[ "$key" == "MIRROR_CRON" ]] && encoded="\"${value//\"/\\\"}\""
+  tmp="$(mktemp .env.XXXXXX)"
+  MINVAULT_KEY="$key" MINVAULT_VALUE="$encoded" awk '
+    BEGIN { key = ENVIRON["MINVAULT_KEY"]; value = ENVIRON["MINVAULT_VALUE"]; found = 0 }
+    index($0, key "=") == 1 { print key "=" value; found = 1; next }
+    { print }
+    END { if (!found) print key "=" value }
+  ' .env > "$tmp"
+  chmod 600 "$tmp"
+  mv -f "$tmp" .env
+}
+
+prepare_env() {
+  umask 077
+  if [[ ! -f .env ]]; then
+    cp .env.example .env || fail "Impossible de créer .env depuis .env.example."
+    printf 'Fichier .env créé. Génération des secrets…\n'
+  fi
+
+  local line key value tmp
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ "$line" =~ ^([A-Z][A-Z0-9_]*)=(.*)$ ]] || continue
+    key="${BASH_REMATCH[1]}"
+    value="${BASH_REMATCH[2]}"
+    [[ "$value" == *CHANGER_* ]] || continue
+    if [[ "$key" == "MINIO_KMS_SECRET_KEY" ]]; then
+      value="minvault-sse:$(openssl rand -base64 32 | tr -d '\n')"
+    else
+      value="$(openssl rand -hex 32)"
+    fi
+    tmp="$(mktemp .env.XXXXXX)"
+    MINVAULT_KEY="$key" MINVAULT_VALUE="$value" awk '
+      BEGIN { key = ENVIRON["MINVAULT_KEY"]; value = ENVIRON["MINVAULT_VALUE"] }
+      index($0, key "=") == 1 { print key "=" value; next }
+      { print }
+    ' .env > "$tmp"
+    chmod 600 "$tmp"
+    mv -f "$tmp" .env
+  done < .env
+
+  if awk -F= '/^[A-Z][A-Z0-9_]*=/ && index($0, "CHANGER_") { found = 1 } END { exit !found }' .env; then
+    fail "Il reste des valeurs CHANGER_ dans .env. Remplacez-les avant de continuer."
+  fi
+  chmod 600 .env
+}
+
+show_portal_credentials() {
+  printf '\nMinVault est prêt.\n'
+  printf 'Portail : %s/ui\n' "$(read_env_var PORTAL_PUBLIC_URL)"
+  printf 'Identifiant du portail : %s\n' "$(read_env_var PORTAL_USER)"
+  printf 'Mot de passe du portail : %s\n' "$(read_env_var PORTAL_PASSWORD)"
+  printf 'Conservez vos secrets dans .env et faites-en une copie de secours protégée.\n'
+}
+
+install_minvault() {
+  check_docker
+  check_installer_tools
+  prepare_env
+  set -a
+  # Le fichier est créé depuis le modèle du projet ou géré par son opérateur.
+  # shellcheck disable=SC1091
+  source .env
+  set +a
+  docker compose config -q
+  ./scripts/gen-certs.sh
+  docker compose up -d --build
+  ./minio/init.sh
+  show_portal_credentials
+}
+
+start_minvault() {
+  [[ -f .env ]] || fail "MinVault n’est pas configuré. Lancez d’abord ./minvault install."
+  check_docker
+  ./scripts/gen-certs.sh
+  docker compose up -d
+  printf 'MinVault est démarré : %s/ui\n' "$(read_env_var PORTAL_PUBLIC_URL)"
+}
+
+stop_minvault() {
+  check_docker
+  docker compose down
+  printf 'MinVault est arrêté. Les données des volumes Docker sont conservées.\n'
+}
+
+show_status() {
+  if [[ ! -f .env ]]; then
+    printf 'MinVault n’est pas encore configuré. Lancez ./minvault install.\n'
+    return 0
+  fi
+  check_docker
+  docker compose ps
+  printf '\nPortail : %s/ui\n' "$(read_env_var PORTAL_PUBLIC_URL)"
+}
+
+configure_mirror() {
+  [[ -f .env ]] || fail "Installez d’abord MinVault avec ./minvault install."
+  check_docker
+  [[ -x scripts/setup-mirror.sh ]] || fail "L’assistant de miroir scripts/setup-mirror.sh est introuvable."
+  scripts/setup-mirror.sh --no-test
+
+  # L’assistant conserve sa configuration et le paquet du PC 2. Publier aussi
+  # les valeurs dans .env afin que Docker Compose les applique au service backup.
+  local key value
+  for key in MIRROR_ENDPOINT MIRROR_PROVIDER MIRROR_REGION MIRROR_BUCKET_PREFIX MIRROR_ACCESS_KEY MIRROR_SECRET_KEY MIRROR_CRON; do
+    value="$(awk -F= -v k="$key" '$1 == k { print substr($0, index($0, "=") + 1); exit }' backup/mirror-config/mirror.env)"
+    write_env_var "$key" "$value"
+  done
+  docker compose up -d backup
+  printf '\nConfiguration du miroir appliquée au service de sauvegarde.\n'
+  printf 'Pour lancer une copie : ./minvault mirror-run\n'
+}
+
+run_mirror() {
+  check_docker
+  docker compose exec -T backup /usr/local/bin/mirror.sh
+}
+
+mirror_status() {
+  check_docker
+  docker compose exec -T backup sh -c 'cat /status/last_mirror.status 2>/dev/null || echo "Aucune copie miroir enregistrée."'
+}
+
+command_name="${1:-help}"
+case "$command_name" in
+  install) install_minvault ;;
+  start) start_minvault ;;
+  stop) stop_minvault ;;
+  status) show_status ;;
+  mirror) configure_mirror ;;
+  mirror-run) run_mirror ;;
+  mirror-status) mirror_status ;;
+  help|-h|--help) usage ;;
+  *) usage >&2; fail "commande inconnue : $command_name" ;;
+esac

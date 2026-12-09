@@ -7,7 +7,7 @@ Ce dossier contient le strict nécessaire pour déployer une cible de réplicati
 Sur le **PC 1**, exécutez l'assistant interactif à la racine du dépôt MinVault :
 
 ```bash
-make mirror-setup
+./minvault mirror
 ```
 
 Choisissez **2) 2ᵉ PC** (ou **1) Local** pour tester sur la même machine avec `make site-b-up`). L'assistant génère automatiquement :
@@ -20,7 +20,7 @@ scp site-b-bundle.tar.gz utilisateur@<IP_PC2>:~/
 tar xzf site-b-bundle.tar.gz && cd site-b && docker compose up -d
 ```
 
-Commandes utiles sur le PC 1 : `make mirror` (lancer une synchro), `make mirror-status` (voir l'état), `make site-b-up` / `make site-b-down` (Site B local).
+Commandes utiles sur le PC 1 : `./minvault mirror-run` (lancer une copie), `./minvault mirror-status` (voir l'état), `./minvault mirror` (modifier la configuration).
 
 ---
 

@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+/backup/mirror-config/
+/site-b-bundle.tar.gz
 
 # Certificats et clés privées
 *.key

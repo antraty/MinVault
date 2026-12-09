@@ -255,22 +255,60 @@ minvault/
 
 ## 8. 🚀 Démarrage rapide
 
+### Parcours utilisateur (première installation)
+
+Après avoir installé Docker Desktop ou Docker Engine avec Docker Compose v2,
+`openssl` et le client MinIO `mc`, clonez le dépôt puis lancez une seule
+commande à sa racine :
+
 ```bash
-# 1. Cloner le dépôt
 git clone https://github.com/antraty/MinVault.git
 cd MinVault
+./minvault install
+```
 
-# 2. Configurer l'environnement
+L’assistant crée `.env` s’il n’existe pas, génère les secrets manquants, crée le
+certificat local, démarre les services, initialise MinIO et affiche l’adresse
+du portail ainsi que son identifiant et son mot de passe. Docker doit être
+démarré avant la commande. Les secrets restent dans `.env`, fichier ignoré par
+Git : conservez une copie protégée, notamment de la clé SSE et du mot de passe
+Restic.
+
+Les commandes d’usage courant sont :
+
+```bash
+./minvault start
+./minvault stop
+./minvault status
+./minvault mirror
+./minvault mirror-run
+./minvault mirror-status
+```
+
+`stop` conserve les données. N’utilisez `make clean` que si vous voulez aussi
+supprimer les volumes de données Docker.
+
+Pour configurer un miroir sur un deuxième ordinateur, lancez `./minvault mirror`
+et choisissez « 2ᵉ PC ». L’assistant prépare le paquet de configuration du PC 2
+et configure le service de copie du PC 1. Copiez `site-b-bundle.tar.gz` vers le
+PC 2, démarrez-y MinIO selon les instructions affichées, puis lancez
+`./minvault mirror-run` sur le PC 1. Le PC 2 doit être joignable sur le réseau
+local ou un VPN ; n’exposez pas son port S3 directement à Internet.
+
+### Parcours développeur
+
+```bash
+# Préparer manuellement l'environnement
 cp .env.example .env
 nano .env                       # Remplacer chaque valeur CHANGER_ par un secret fort
 
 # 3. Installer mc depuis la documentation officielle :
 #    https://min.io/docs/minio/linux/reference/minio-mc.html
 
-# 4. Démarrer toute la pile et générer les certificats de développement
+# Démarrer la pile
 make up
 
-# 5. Créer buckets, utilisateurs et politiques
+# Créer les buckets, utilisateurs et politiques
 make init
 
 # 6. Vérifier le déploiement complet
