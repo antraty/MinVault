@@ -487,3 +487,11 @@ Les nouveaux verrous utilisent `flock` : le noyau libère le verrou à la fermet
 du descripteur, y compris si le conteneur est tué. Le fichier reste présent ;
 sa présence ne signifie pas qu'une tâche est active. Aucun verrou périmé
 n'est à supprimer manuellement.
+
+### Token du webhook audit
+
+Avant tout déploiement, remplacer le placeholder de
+`MINIO_AUDIT_WEBHOOK_AUTH_TOKEN` dans `.env` par un secret aléatoire non vide.
+MinIO et le récepteur doivent recevoir exactement la même valeur.
+Une valeur vide ou différente entraîne des réponses HTTP 401 du récepteur :
+les événements ne sont pas journalisés, même si les sondes de santé restent vertes.
