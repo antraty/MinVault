@@ -262,3 +262,37 @@ def test_ui_restore_same_origin_redirects_with_message(
         "/ui/files/documents/doc.txt/versions?message="
     )
     s3_stub.assert_no_pending_responses()
+
+
+def test_ui_restore_special_key_redirect(
+    client: TestClient, auth: tuple[str, str], s3_stub
+) -> None:
+    s3_stub.add_response(
+        "copy_object",
+        {"VersionId": "v3", "CopyObjectResult": {"ETag": '"e3"'}},
+        {
+            "Bucket": "documents",
+            "Key": "doc?#.txt",
+            "CopySource": {
+                "Bucket": "documents",
+                "Key": "doc?#.txt",
+                "VersionId": "v1",
+            },
+        },
+    )
+
+    resp = client.post(
+        "/ui/files/documents/doc%3F%23.txt/restore",
+        data={"version_id": "v1"},
+        auth=auth,
+        headers={
+            "Origin": "https://portal.localhost:8443",
+            "Sec-Fetch-Site": "same-origin",
+        },
+        follow_redirects=False,
+    )
+    assert resp.status_code == 303
+    assert resp.headers["location"].startswith(
+        "/ui/files/documents/doc%3F%23.txt/versions?message="
+    )
+    s3_stub.assert_no_pending_responses()

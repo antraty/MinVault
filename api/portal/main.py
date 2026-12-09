@@ -2,7 +2,7 @@
 
 import time
 from typing import Annotated
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from fastapi import (
     Depends,
@@ -349,7 +349,7 @@ def create_app(
         except HTTPException as exc:
             query = urlencode({"error": str(exc.detail)})
         return RedirectResponse(
-            url=f"/ui/files/{bucket}/{key}/versions?{query}",
+            url=f"/ui/files/{bucket}/{quote(key, safe='/')}/versions?{query}",
             status_code=status.HTTP_303_SEE_OTHER,
         )
 
