@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
 
-from audit.receiver import Journal
+from audit.receiver import RETENTION_SECONDS, Journal
 
 
 class JournalTests(unittest.TestCase):
@@ -72,6 +72,9 @@ class JournalTests(unittest.TestCase):
 
         self.assertFalse(expired.exists())
         self.assertTrue(recent.exists())
+
+    def test_default_retention_is_ninety_days(self):
+        self.assertEqual(RETENTION_SECONDS, 90 * 86400)
 
 
 if __name__ == "__main__":
