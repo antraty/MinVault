@@ -17,6 +17,8 @@ export NGINX_HTTPS_PORT="${NGINX_HTTPS_PORT:-443}"
 # shellcheck source=/dev/null
 source "${ROOT_DIR}/tests/lib-minio-readiness.sh"
 
+python3 -m unittest discover -s tests -p 'test_*.py'
+
 # compose run backup ne démarre ni Nginx ni les quatre nœuds.
 # Attendre la pile complète avant le provisioning et les assertions.
 docker compose up -d --build --wait --wait-timeout 180
