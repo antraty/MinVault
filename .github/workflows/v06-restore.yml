@@ -45,6 +45,10 @@ jobs:
           BACKUP_MINIO_ROOT_PASSWORD=backup-root-password-123
           RESTIC_PASSWORD=restic-password-123
           BACKUP_AGENT_SECRET=backup-agent-password-123
+          BACKUP_WRITE_USER=backup-writer
+          BACKUP_WRITE_SECRET=backup-writer-password-123
+          BACKUP_PRUNE_USER=backup-pruner
+          BACKUP_PRUNE_SECRET=backup-pruner-password-123
           APP_DOCS_SECRET=app-docs-password-123
           APP_MEDIA_SECRET=app-media-password-123
           APP_LOGS_SECRET=app-logs-password-123

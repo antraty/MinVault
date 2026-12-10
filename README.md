@@ -168,7 +168,7 @@ Le versionnage protège des erreurs humaines **mais pas** d'une panne globale (i
 1. Une tâche planifiée démarre le conteneur `backup`.
 2. **rclone** synchronise les buckets à protéger vers une zone de staging.
 3. **restic** crée un **snapshot** chiffré et dédupliqué dans le dépôt cible (second MinIO ou autre).
-4. La **rétention** supprime les vieux snapshots (`forget --prune`).
+4. Le service séparé `backup-prune` applique la **rétention** (`forget --prune`).
 5. `restic check` vérifie l'intégrité ; un résultat est journalisé et exposé en métrique (succès/échec, durée, taille).
 
 ### 5.6 La restauration (preuve de résilience)
@@ -176,8 +176,10 @@ Le script `restore-test.sh` :
 1. crée un jeu de données témoin et enregistre ses checksums (SHA-256) ;
 2. lance une sauvegarde ;
 3. **détruit** volontairement les données (ou un bucket) ;
-4. restaure depuis le dernier snapshot ;
-5. compare les checksums et affiche **PASS / FAIL**.
+4. restaure uniquement les fichiers témoins depuis le dernier snapshot ;
+5. compare les checksums et affiche **PASS / FAIL**. Le RTO chronomètre la seule commande restic restore; le RPO est la fenêtre configurée par `BACKUP_RPO_SECONDS` (86 400 s avec la sauvegarde quotidienne `0 2 * * *`), pas la durée d’un backup.
+
+Le test est planifié le dimanche à 03:00 (`RESTORE_TEST_CRON`), après la sauvegarde quotidienne. Ses métriques de succès, RTO, RPO et dernier succès sont exposées par `backup-exporter`; Prometheus alerte sur un échec ou une absence de test réussi depuis 8 jours. Les témoins utilisent un chemin unique, sont supprimés de Site A même lors du nettoyage, et sont exclus du miroir. Les témoins WORM éventuellement écrits par les anciennes exécutions restent verrouillés jusqu’à la fin de leur rétention.
 
 ### 5.7 La supervision
 MinIO expose ses métriques sur `/minio/v2/metrics/cluster`. Prometheus les collecte depuis les quatre nœuds ; des règles d’alerte signalent : nœud injoignable, capacité libre inférieure à 20 %, dernière sauvegarde échouée ou sauvegarde absente depuis plus de 26 h.
@@ -497,6 +499,8 @@ scrape_configs:
 - `MinIOClusterCapacityLow` : capacité utilisable libre inférieure à 20 %
 - `MinIOBackupFailed` : la dernière sauvegarde a échoué (`minvault_backup_success == 0`)
 - `MinIOBackupStale` : dernière sauvegarde réussie > 26 h
+- `MinVaultRestoreTestFailed` : dernier test de restauration en échec
+- `MinVaultRestoreTestStale` : aucun test de restauration réussi depuis 8 jours
 - `AuditJournalNearCap` : taille du journal d'audit > 900 000 000 octets pendant 5 min (`audit-receiver:9102/metrics`)
 - `MinIOMirrorFailed` : la dernière réplication miroir a échoué (`minvault_mirror_success == 0` pendant 5 min)
 - `MinIOMirrorLagHigh` : dernière réplication miroir réussie > 26 h (`minvault_mirror_last_success_timestamp_seconds`)

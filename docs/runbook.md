@@ -412,7 +412,7 @@ Restaurer un snapshot précis :
 docker compose run --rm backup /usr/local/bin/restore.sh SNAPSHOT_ID /restore
 ```
 
-Le test automatisé crée trois fichiers témoins dans `documents`, enregistre leurs checksums, lance une sauvegarde, supprime les témoins sur la source, restaure le dernier snapshot et compare les checksums. En cas d’échec, il écrit aussi `result=FAIL` dans le statut persistant et retourne un code non nul :
+Le test automatisé crée trois fichiers témoins sous un préfixe unique dans `documents`, enregistre leurs checksums, lance une sauvegarde, supprime les témoins sur la source, restaure uniquement ce préfixe avec `restic restore --include`, puis compare les checksums. Son nettoyage retire aussi les témoins de Site A après un échec; le miroir les exclut pour éviter une course avec les exécutions périodiques. Les anciens témoins WORM éventuellement écrits avant cette exclusion restent protégés jusqu’à l’expiration de leur rétention.
 
 ```bash
 docker compose build backup
@@ -427,9 +427,9 @@ RPO_SECONDS: N
 RESULT: PASS
 ```
 
-Le RTO mesure le temps entre le début du test et la validation des fichiers restaurés. Le RPO mesure ici l’âge des données témoins au moment où le snapshot de test est terminé. Le résultat persistant est disponible dans `/status/restore-test.status` sous la forme `result=PASS|FAIL rto_seconds=N rpo_seconds=N`.
+Le RTO chronomètre uniquement la commande de restauration; il exclut la création des témoins, le backup complet et la comparaison. Le RPO correspond à `BACKUP_RPO_SECONDS` (86 400 secondes avec `BACKUP_CRON="0 2 * * *"`); gardez cette valeur alignée si la cadence change. Le résultat persistant comprend aussi `last_success_timestamp_seconds`, préservé lors d’un échec. Par défaut, le conteneur planifie ce test le dimanche à 03:00 (`RESTORE_TEST_CRON`), avant la rétention du dimanche à 04:00. L’exporter expose RTO/RPO et le dernier succès; Prometheus alerte sur un échec et sur plus de huit jours sans test réussi.
 
-La validation automatisée est rejouée par GitHub Actions via [`.github/workflows/v06-restore.yml`](../.github/workflows/v06-restore.yml), qui démarre la pile, provisionne les comptes, exécute le test et lance `restic check`.
+La validation automatisée est aussi rejouée par GitHub Actions via [`.github/workflows/v06-restore.yml`](../.github/workflows/v06-restore.yml), déclenché sur push ou manuellement.
 
 ## Arrêt et persistance
 

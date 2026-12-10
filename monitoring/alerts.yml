@@ -56,6 +56,26 @@ groups:
             Aucune sauvegarde réussie n’a été enregistrée depuis plus de
             26 heures.
 
+      - alert: MinVaultRestoreTestFailed
+        expr: minvault_restore_test_success == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Le dernier test de restauration MinVault a échoué"
+          description: "Le dernier test de restauration ne s’est pas terminé avec succès."
+
+      - alert: MinVaultRestoreTestStale
+        expr: time() - minvault_restore_test_last_success_timestamp_seconds > 691200 or absent(minvault_restore_test_last_success_timestamp_seconds)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Test de restauration MinVault trop ancien"
+          description: >-
+            Aucun test de restauration réussi n’a été enregistré depuis plus de
+            8 jours.
+
       - alert: AuditJournalNearCap
         expr: audit_journal_bytes > 900000000
         for: 5m
