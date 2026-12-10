@@ -16,8 +16,8 @@ groups:
       - alert: MinIOClusterCapacityLow
         expr: |
           (
-            min(minio_cluster_capacity_usable_free_bytes)
-            / min(minio_cluster_capacity_usable_total_bytes)
+            min by (job) (minio_cluster_capacity_usable_free_bytes)
+            / min by (job) (minio_cluster_capacity_usable_total_bytes)
           ) < 0.20
         for: 10m
         labels:
@@ -27,6 +27,14 @@ groups:
           description: >-
             Il reste moins de 20 % de capacité utilisable dans le cluster
             MinIO.
+
+      - alert: MinIOBackupExporterSilent
+        expr: up{job="backup"} == 0 or absent(minvault_backup_timestamp_seconds)
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No backup metric reporting"
 
       - alert: MinIOBackupFailed
         expr: minvault_backup_success == 0
@@ -38,7 +46,7 @@ groups:
           description: "Le dernier run de sauvegarde indique success=0."
 
       - alert: MinIOBackupStale
-        expr: time() - minvault_backup_timestamp_seconds > 93600
+        expr: time() - minvault_backup_last_success_timestamp_seconds > 93600 or absent(minvault_backup_last_success_timestamp_seconds)
         for: 10m
         labels:
           severity: warning

@@ -87,6 +87,7 @@ services:
     hostname: minio-backup
     restart: unless-stopped
     environment:
+      MINIO_PROMETHEUS_AUTH_TYPE: public
       MINIO_ROOT_USER: >-
         ${BACKUP_MINIO_ROOT_USER:?BACKUP_MINIO_ROOT_USER doit être
         défini dans .env}
@@ -125,6 +126,7 @@ services:
     # des secrets applicatifs de Site A ni de sa Clé maître SSE. Il ne reçoit
     # que ses propres identifiants miroir (via l'interpolation Compose).
     environment:
+      MINIO_PROMETHEUS_AUTH_TYPE: public
       MINIO_ROOT_USER: ${MIRROR_ACCESS_KEY:-}
       MINIO_ROOT_PASSWORD: ${MIRROR_SECRET_KEY:-}
     command: server /data --console-address ":9001"
@@ -303,6 +305,22 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  alertmanager:
+    image: prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    ports:
+      - "127.0.0.1:${ALERTMANAGER_PORT:-9093}:9093"
+    volumes:
+      - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager_data:/alertmanager
+    networks:
+      - minvault
+    security_opt:
+      - no-new-privileges:true
+
   grafana:
     image: grafana/grafana@sha256:8b37a2f028f164ce7b9889e1765b9d6ee23fec80f871d156fbf436d6198d32b7
     container_name: minvault-grafana
@@ -403,3 +421,4 @@ volumes:
     name: minvault_prometheus_data
   grafana_data:
     name: minvault_grafana_data
+  alertmanager_data:
