@@ -6,7 +6,11 @@ SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 RUN apk add --no-cache bash ca-certificates rclone restic su-exec tzdata wget && \
     addgroup -S backup && adduser -S -G backup backup && \
     mkdir -p /staging /status /var/log/minvault /run/minvault /etc/minvault && \
-    chown -R backup:backup /staging /status /var/log/minvault /run/minvault /etc/minvault
+    chown -R backup:backup /staging /status /var/log/minvault /run/minvault /etc/minvault && \
+    # Docker may create named volumes as root before mounting them. These
+    # dedicated, single-purpose paths are sticky so the non-root scheduler can
+    # operate on both fresh and pre-existing volumes without a root daemon.
+    chmod 1777 /staging /status /var/log/minvault /run/minvault /etc/minvault
 
 ARG SUPERCRONIC_VERSION=v0.2.52
 ARG SUPERCRONIC_SHA256=e618162b8c48b42027460defcfebf68349011c99c65e263a9965623a035be48f

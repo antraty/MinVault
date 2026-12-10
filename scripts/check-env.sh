@@ -19,7 +19,14 @@ mapfile -t actual_keys < <(
 
 missing=0
 for key in "${expected_keys[@]}"; do
-  if ! printf '%s\n' "${actual_keys[@]}" | grep -Fxq "$key"; then
+  found=0
+  for actual_key in "${actual_keys[@]}"; do
+    if [[ "$actual_key" == "$key" ]]; then
+      found=1
+      break
+    fi
+  done
+  if (( ! found )); then
     printf 'Missing environment variable: %s\n' "$key" >&2
     missing=1
   fi
