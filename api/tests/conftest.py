@@ -74,5 +74,20 @@ def client(settings: Settings, storage: PortalStorage) -> TestClient:
 
 
 @pytest.fixture()
+def ui_client(
+    settings: Settings, storage: PortalStorage, auth: tuple[str, str]
+):
+    with TestClient(create_app(settings, storage=storage)) as test_client:
+        response = test_client.post(
+            "/login",
+            data={"username": auth[0], "password": auth[1], "next": "/ui"},
+            follow_redirects=False,
+        )
+        assert response.status_code == 303
+        assert "minvault_portal_session" in test_client.cookies
+        yield test_client
+
+
+@pytest.fixture()
 def auth() -> tuple[str, str]:
     return (TEST_USER, TEST_PASSWORD)

@@ -166,21 +166,19 @@ def test_versions_and_restore_reject_disallowed_bucket(
     ],
 )
 def test_csrf_rejects_foreign_origin_or_cross_site_on_ui_posts(
-    client: TestClient, auth: tuple[str, str], headers: dict[str, str]
+    ui_client: TestClient, headers: dict[str, str]
 ) -> None:
-    upload_resp = client.post(
+    upload_resp = ui_client.post(
         "/ui/files/documents",
         files={"file": ("note.txt", b"hello", "text/plain")},
-        auth=auth,
         headers=headers,
         follow_redirects=False,
     )
     assert upload_resp.status_code == 403
 
-    restore_resp = client.post(
+    restore_resp = ui_client.post(
         "/ui/files/documents/note.txt/restore",
         data={"version_id": "v1"},
-        auth=auth,
         headers=headers,
         follow_redirects=False,
     )
@@ -188,7 +186,7 @@ def test_csrf_rejects_foreign_origin_or_cross_site_on_ui_posts(
 
 
 def test_ui_versions_escapes_xss_and_hides_restore_on_delete_marker(
-    client: TestClient, auth: tuple[str, str], s3_stub
+    ui_client: TestClient, s3_stub
 ) -> None:
     t1 = datetime(2026, 12, 7, 10, 0, 0, tzinfo=timezone.utc)
     t2 = datetime(2026, 12, 7, 11, 0, 0, tzinfo=timezone.utc)
@@ -219,7 +217,7 @@ def test_ui_versions_escapes_xss_and_hides_restore_on_delete_marker(
         {"Bucket": "documents", "Prefix": xss_key, "MaxKeys": 100},
     )
 
-    resp = client.get(f"/ui/files/documents/{xss_key}/versions", auth=auth)
+    resp = ui_client.get(f"/ui/files/documents/{xss_key}/versions")
     assert resp.status_code == 200
     assert "<script>alert(1)</script>" not in resp.text
     assert "&lt;script&gt;alert(1)&lt;/script&gt;.txt" in resp.text
@@ -231,7 +229,7 @@ def test_ui_versions_escapes_xss_and_hides_restore_on_delete_marker(
 
 
 def test_ui_restore_same_origin_redirects_with_message(
-    client: TestClient, auth: tuple[str, str], s3_stub
+    ui_client: TestClient, s3_stub
 ) -> None:
     s3_stub.add_response(
         "copy_object",
@@ -247,10 +245,9 @@ def test_ui_restore_same_origin_redirects_with_message(
         },
     )
 
-    resp = client.post(
+    resp = ui_client.post(
         "/ui/files/documents/doc.txt/restore",
         data={"version_id": "v1"},
-        auth=auth,
         headers={
             "Origin": "https://portal.localhost:8443",
             "Sec-Fetch-Site": "same-origin",
@@ -265,7 +262,7 @@ def test_ui_restore_same_origin_redirects_with_message(
 
 
 def test_ui_restore_special_key_redirect(
-    client: TestClient, auth: tuple[str, str], s3_stub
+    ui_client: TestClient, s3_stub
 ) -> None:
     s3_stub.add_response(
         "copy_object",
@@ -281,10 +278,9 @@ def test_ui_restore_special_key_redirect(
         },
     )
 
-    resp = client.post(
+    resp = ui_client.post(
         "/ui/files/documents/doc%3F%23.txt/restore",
         data={"version_id": "v1"},
-        auth=auth,
         headers={
             "Origin": "https://portal.localhost:8443",
             "Sec-Fetch-Site": "same-origin",

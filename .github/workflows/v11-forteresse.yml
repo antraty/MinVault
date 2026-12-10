@@ -66,6 +66,7 @@ jobs:
             >> .env
           echo "APP_PORTAL_SECRET=$(openssl rand -hex 16)" >> .env
           echo "PORTAL_PASSWORD=$(openssl rand -hex 16)" >> .env
+          echo "MINIO_AUDIT_WEBHOOK_AUTH_TOKEN=$(openssl rand -hex 32)" >> .env
           printf '127.0.0.1 s3.localhost console.localhost portal.localhost\n' \
             | sudo tee -a /etc/hosts
           ./scripts/gen-certs.sh

@@ -48,6 +48,8 @@ jobs:
           APP_DOCS_SECRET=app-docs-password-123
           APP_MEDIA_SECRET=app-media-password-123
           APP_LOGS_SECRET=app-logs-password-123
+          PORTAL_USER=portal
+          PORTAL_PUBLIC_S3_ENDPOINT=https://s3.localhost:8443
           AUDITOR_SECRET=auditor-password-123
           GRAFANA_ADMIN_PASSWORD=grafana-password-123
           MINIO_ENDPOINT=https://s3.localhost:8443
@@ -60,6 +62,7 @@ jobs:
             "MINIO_KMS_SECRET_KEY=minvault-sse:$(openssl rand -base64 32)" \
             >> .env
           echo "APP_PORTAL_SECRET=$(openssl rand -hex 16)" >> .env
+          echo "PORTAL_PASSWORD=$(openssl rand -hex 16)" >> .env
           printf '127.0.0.1 s3.localhost console.localhost\n' \
             | sudo tee -a /etc/hosts
           ./scripts/gen-certs.sh

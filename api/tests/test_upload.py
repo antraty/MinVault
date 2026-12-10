@@ -229,7 +229,7 @@ def test_upload_requires_authentication(client: TestClient) -> None:
 
 
 def test_ui_upload_redirects_with_message_and_renders_escaped_alert(
-    client: TestClient, auth: tuple[str, str], s3_stub
+    ui_client: TestClient, s3_stub
 ) -> None:
     s3_stub.add_response(
         "put_object",
@@ -242,10 +242,9 @@ def test_ui_upload_redirects_with_message_and_renders_escaped_alert(
             "ContentType": "text/plain",
         },
     )
-    post_resp = client.post(
+    post_resp = ui_client.post(
         "/ui/files/documents",
         files={"file": ("<img src=x>.txt", b"data", "text/plain")},
-        auth=auth,
         follow_redirects=False,
     )
     assert post_resp.status_code == 303
@@ -257,7 +256,7 @@ def test_ui_upload_redirects_with_message_and_renders_escaped_alert(
         {"IsTruncated": False, "Contents": []},
         {"Bucket": "documents", "MaxKeys": 100},
     )
-    get_resp = client.get(location, auth=auth)
+    get_resp = ui_client.get(location)
     assert get_resp.status_code == 200
     assert "<img src=x>" not in get_resp.text
     assert "&lt;img src=x&gt;.txt" in get_resp.text
@@ -269,10 +268,15 @@ def test_ui_upload_oversized_redirects_with_error(
 ) -> None:
     app, stubber = _make_limited_client(settings, max_bytes=5)
     with stubber, TestClient(app) as limited_client:
+        login = limited_client.post(
+            "/login",
+            data={"username": auth[0], "password": auth[1], "next": "/ui"},
+            follow_redirects=False,
+        )
+        assert login.status_code == 303
         resp = limited_client.post(
             "/ui/files/documents",
             files={"file": ("big.bin", b"0123456789", "application/octet-stream")},
-            auth=auth,
             follow_redirects=False,
         )
         assert resp.status_code == 303

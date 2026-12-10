@@ -150,18 +150,19 @@ def test_validate_object_key_rejects_invalid_keys(bad_key: str) -> None:
 
 
 def test_ui_root_requires_auth_and_redirects(
-    client: TestClient, auth: tuple[str, str]
+    client: TestClient, ui_client: TestClient
 ) -> None:
     unauth = client.get("/ui", follow_redirects=False)
-    assert unauth.status_code == 401
+    assert unauth.status_code == 303
+    assert unauth.headers["location"] == "/login?next=/ui"
 
-    resp = client.get("/ui", auth=auth, follow_redirects=False)
+    resp = ui_client.get("/ui", follow_redirects=False)
     assert resp.status_code == 303
     assert resp.headers["location"] == "/ui/files/documents"
 
 
 def test_ui_files_renders_escaped_keys_and_presigned_links(
-    client: TestClient, auth: tuple[str, str], s3_stub
+    ui_client: TestClient, s3_stub
 ) -> None:
     modified = datetime(2026, 12, 7, 10, 0, 0, tzinfo=timezone.utc)
     xss_key = "<script>alert(1)</script>.txt"
@@ -181,7 +182,7 @@ def test_ui_files_renders_escaped_keys_and_presigned_links(
         {"Bucket": "documents", "MaxKeys": 100},
     )
 
-    resp = client.get("/ui/files/documents", auth=auth)
+    resp = ui_client.get("/ui/files/documents")
     assert resp.status_code == 200
     assert "text/html" in resp.headers["content-type"]
     assert "<script>alert(1)</script>" not in resp.text
@@ -191,9 +192,9 @@ def test_ui_files_renders_escaped_keys_and_presigned_links(
 
 
 def test_ui_files_rejects_disallowed_bucket(
-    client: TestClient, auth: tuple[str, str]
+    ui_client: TestClient
 ) -> None:
-    resp = client.get("/ui/files/backups", auth=auth)
+    resp = ui_client.get("/ui/files/backups")
     assert resp.status_code == 400
 
 
