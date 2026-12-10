@@ -210,7 +210,10 @@ esac
 
 old_secret="${!secret_var}"
 "${MC[@]}" admin user info "$MINIO_ALIAS" "$account" >/dev/null
-if [[ -n "$consumer_service" ]] && [[ -n "$(docker compose ps --status running -q "$consumer_service")" ]]; then
+if [[ "$account" == "backup-agent" ]] || {
+  [[ -n "$consumer_service" ]] &&
+  [[ -n "$(docker compose ps --status running -q "$consumer_service")" ]]
+}; then
   consumer_refresh=1
 fi
 
