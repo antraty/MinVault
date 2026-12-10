@@ -5,6 +5,14 @@
 
 Cochez au fur et à mesure : `- [x]`
 
+## ✅ Correctifs qualité livrés
+
+- [x] Séparer l'écriture quotidienne des sauvegardes de la rétention destructive; verrouiller les buckets miroir MinIO compatibles Object Lock.
+- [x] Mesurer le RTO pendant la restauration seule et le RPO depuis la fenêtre planifiée; restaurer les seuls fichiers témoins et planifier le test hebdomadaire.
+- [x] Ajouter les tests unitaires du récepteur d'audit et de l'exporter, ainsi qu'un refus IAM inter-bucket supplémentaire.
+- [x] Épingler `mc` avec vérification SHA-256, ShellCheck/Redocly par version et digest, et uniformiser les images Python sur 3.11.
+- [x] Aligner le README, l'ADR de rotation, les noms de fichiers et les comptes de service sur l'implémentation réelle.
+
 ---
 
 ## 📊 Vue d'ensemble
@@ -42,7 +50,7 @@ Cochez au fur et à mesure : `- [x]`
 
 ## 🔎 BLOC B — Veille technologique (≈ 6 h)
 
-Livrable : **fiche de 2 pages** (`docs/veille-technologique.pdf`).
+Livrable : fiche de recherche de **2 pages** à rédiger. `docs/veille-technologique.md` est uniquement un placeholder; le contenu sourcé et le PDF final restent à produire.
 
 - [ ] Définir le périmètre : stockage objet, S3, résilience des données
 - [ ] Rassembler des sources fiables (docs officielles, articles techniques, benchmarks, spécifications)
@@ -68,11 +76,11 @@ Livrable : **fiche de 2 pages** (`docs/veille-technologique.pdf`).
 
 À faire **au fur et à mesure** de l'avancement des versions de la ROADMAP.
 
-- [ ] Tenir `docs/runbook.md` à jour (commandes, procédures d'exploitation, incidents)
-- [ ] Mettre à jour le `README.md` à chaque version (commandes, captures, limites)
+- [x] Tenir `docs/runbook.md` à jour (commandes, procédures d'exploitation, incidents)
+- [x] Mettre à jour le `README.md` avec l'état actuel des commandes, fonctionnalités et limites
 - [ ] Alimenter le `CHANGELOG.md` (format *Keep a Changelog*)
 - [ ] Prendre des **captures d'écran** et enregistrer des **logs** à chaque étape clé (utiles pour l'article et la vidéo)
-- [ ] Exporter le **schéma d'architecture** (`docs/architecture.png`)
+- [ ] Exporter le **schéma d'architecture** (aucun fichier image n'est encore fourni)
 - [ ] Noter les difficultés rencontrées et les solutions (matière pour l'article)
 - [ ] Relire la documentation avec une personne extérieure à l'équipe
 
@@ -140,7 +148,7 @@ Au moins **une** contribution externe, avec preuve.
 - [ ] Compléter les sections « Équipe » et « Livrables » du README
 - [ ] Créer le tag `v1.0.0` et la **release GitHub** (notes de version)
 - [ ] Rendre le dépôt **public**
-- [ ] Préparer la soutenance : plan de présentation, démonstration live
+- [ ] Préparer la soutenance : plan de présentation, démonstration live et justification du choix IAM MinIO vs Keycloak (dont le constat empirique qui corrige l'ADR-0003)
 - [ ] Préparer un **plan B** : la vidéo si la démonstration live échoue
 - [ ] Répéter la présentation (durée, répartition de la parole, questions probables)
 
@@ -150,13 +158,16 @@ Au moins **une** contribution externe, avec preuve.
 
 | Livrable | Fait |
 |----------|------|
-| Cluster MinIO fonctionnel *(ROADMAP v0.2)* | ☐ |
-| Buckets sécurisés, versionnage *(ROADMAP v0.4)* | ☐ |
-| Sauvegarde planifiée *(ROADMAP v0.5)* | ☐ |
+| Cluster MinIO fonctionnel *(ROADMAP v0.2)* | ✅ |
+| Buckets sécurisés, versionnage *(ROADMAP v0.4)* | ✅ |
+| Sauvegarde planifiée *(ROADMAP v0.5)* | ✅ |
 | Test de restauration réussi *(ROADMAP v0.6)* | ✅ |
-| Supervision Prometheus/Grafana et alertes *(ROADMAP v0.7)* | ✅ |
+| Supervision Prometheus/Grafana/Alertmanager et alertes *(ROADMAP v0.7)* | ✅ |
 | Dépôt Git public + README + Docker Compose | ☐ |
 | Tests de base + documentation d'API *(ROADMAP v0.8)* | ✅ |
+| Séparation backup-writer / backup-pruner et verrouillage WORM des miroirs | ✅ |
+| Mesures RTO/RPO et test de restauration hebdomadaire | ✅ |
+| Tests unitaires audit/exporter et CI épinglée | ✅ |
 | Fiche de veille (2 pages, ≥ 3 outils, sources) | ☐ |
 | Article / tutoriel publié | ☐ |
 | Vidéo de démonstration (3–5 min) | ☐ |

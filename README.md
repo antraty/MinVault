@@ -84,7 +84,8 @@ Mettre en place un stockage compatible S3 auto-hébergé avec politiques d'accè
 - ✅ **Règles de cycle de vie** (expiration des anciennes versions, nettoyage)
 - ✅ **Object Lock** (WORM) avec rétention Compliance sur `backups-immutable`
 - ✅ **Journal d'audit interne** (`audit-receiver`) pour les événements S3 du cluster et de `minio-backup` (NDJSON, rotation quotidienne gzip, 90 jours, plafond 1 GiB)
-- ✅ **Rotation des credentials de service** via `./scripts/rotate-credential.sh <compte>` (5 comptes pris en charge, mise à jour atomique de `.env`)
+- ✅ **Huit comptes de service** : six comptes de base sur le cluster principal, plus `backup-writer` et `backup-pruner` sur `minio-backup`
+- ✅ **Rotation des six credentials de base** via `./scripts/rotate-credential.sh <compte>` (mise à jour atomique de `.env` ; les deux identités de sauvegarde sont hors de ce script)
 
 ### Sauvegarde et restauration
 - ✅ **Sauvegarde planifiée** (cron/systemd timer) avec **restic** (chiffrée, dédupliquée, incrémentale)
@@ -96,7 +97,8 @@ Mettre en place un stockage compatible S3 auto-hébergé avec politiques d'accè
 ### Observabilité
 - ✅ **Métriques Prometheus** (santé du cluster, capacité, requêtes, latence)
 - ✅ **Dashboard Grafana** provisionné automatiquement
-- ✅ **Alertes** (nœud hors ligne, capacité faible, sauvegarde ancienne ou en échec)
+- ✅ **Alertes Prometheus via Alertmanager 0.28.1** (nœud hors ligne, capacité faible, sauvegarde ou test de restauration ancien/en échec)
+- ⚠️ Alertmanager n'a qu'un récepteur local : aucun envoi e-mail, webhook ou Telegram n'est configuré
 
 ---
 
@@ -173,22 +175,23 @@ Le versionnage protège des erreurs humaines **mais pas** d'une panne globale (i
 
 ### 5.6 La restauration (preuve de résilience)
 Le script `restore-test.sh` :
-1. crée un jeu de données témoin et enregistre ses checksums (SHA-256) ;
+1. crée des fichiers témoins à chemin unique et enregistre leurs checksums (SHA-256) ;
 2. lance une sauvegarde ;
-3. **détruit** volontairement les données (ou un bucket) ;
-4. restaure uniquement les fichiers témoins depuis le dernier snapshot ;
-5. compare les checksums et affiche **PASS / FAIL**. Le RTO chronomètre la seule commande restic restore; le RPO est la fenêtre configurée par `BACKUP_RPO_SECONDS` (86 400 s avec la sauvegarde quotidienne `0 2 * * *`), pas la durée d’un backup.
+3. supprime ces seuls fichiers témoins de Site A ;
+4. restaure uniquement les témoins avec `restic restore --include` ;
+5. compare les checksums et affiche **PASS / FAIL**. Le RTO chronomètre uniquement la commande de restauration; le RPO est la fenêtre configurée par `BACKUP_RPO_SECONDS` (86 400 s avec la sauvegarde quotidienne `0 2 * * *`), pas la durée d’un backup.
 
-Le test est planifié le dimanche à 03:00 (`RESTORE_TEST_CRON`), après la sauvegarde quotidienne. Ses métriques de succès, RTO, RPO et dernier succès sont exposées par `backup-exporter`; Prometheus alerte sur un échec ou une absence de test réussi depuis 8 jours. Les témoins utilisent un chemin unique, sont supprimés de Site A même lors du nettoyage, et sont exclus du miroir. Les témoins WORM éventuellement écrits par les anciennes exécutions restent verrouillés jusqu’à la fin de leur rétention.
+Le test est planifié le dimanche à 03:00 (`RESTORE_TEST_CRON`), après la sauvegarde quotidienne. Ses métriques de succès, RTO, RPO et dernier succès sont exposées par `backup-exporter`; Prometheus alerte sur un échec ou une absence de test réussi depuis 8 jours. Les témoins sont nettoyés sur Site A et exclus du miroir. Les témoins WORM écrits par d'anciennes exécutions restent verrouillés jusqu'à la fin de leur rétention.
 
 ### 5.7 La supervision
 MinIO expose ses métriques sur `/minio/v2/metrics/cluster`. Prometheus les collecte depuis les quatre nœuds ; des règles d’alerte signalent : nœud injoignable, capacité libre inférieure à 20 %, dernière sauvegarde échouée ou sauvegarde absente depuis plus de 26 h.
 
-La stack de supervision est démarrée avec `docker compose up -d prometheus grafana backup-exporter`. Grafana provisionne automatiquement la datasource Prometheus et le dashboard **MinVault Overview**.
+La stack de supervision est démarrée avec `docker compose up -d alertmanager prometheus grafana backup-exporter`. Prometheus transmet ses alertes à Alertmanager; son récepteur actuel est local uniquement, donc les notifications externes nécessitent une configuration opérateur. Grafana provisionne automatiquement la datasource Prometheus et le dashboard **MinVault Overview**.
 
 | Service | URL par défaut | Rôle |
 |---------|----------------|------|
 | Prometheus | `http://localhost:9090` | métriques, règles et alertes |
+| Alertmanager | `http://localhost:9093` | réception et regroupement local des alertes |
 | Grafana | `http://localhost:3000` | dashboard et état opérationnel |
 | backup-exporter | réseau Docker `:9101/metrics` | expose le statut de sauvegarde |
 
@@ -202,46 +205,49 @@ Le mot de passe administrateur Grafana est défini par `GRAFANA_ADMIN_PASSWORD` 
 minvault/
 ├── README.md
 ├── TODO.md
-├── LICENSE
+├── ROADMAP.md
 ├── .env.example                 # Variables (jamais de vrais secrets dans Git)
 ├── .gitignore
 ├── docker-compose.yml           # Cluster MinIO + Nginx + Prometheus + Grafana + backup
 ├── nginx/
-│   ├── nginx.conf
-│   └── certs/                   # Certificats (auto-signés en dev, ignorés par Git)
+│   └── nginx.conf
 ├── minio/
-│   ├── policies/                # Politiques JSON (readonly, readwrite, ...)
-│   ├── service-accounts.sh      # Définition partagée des 5 comptes de service
-│   └── init.sh                  # Création buckets, users, politiques, versionnage, SSE-S3
+│   ├── policies/                # Politiques JSON
+│   ├── service-accounts.sh      # Six comptes de service du cluster principal
+│   └── init.sh                  # Buckets, comptes, politiques, versionnage et SSE-S3
 ├── audit/
 │   ├── Dockerfile               # Récepteur interne d'audit S3
 │   └── receiver.py              # Persistance NDJSON, rotation gzip, métriques Prometheus
 ├── backup/
 │   ├── Dockerfile               # Image restic + rclone + cron
-│   ├── backup.sh                # Sauvegarde + rétention + check
+│   ├── backup.sh                # Écriture quotidienne et vérification restic
+│   ├── prune.sh                 # Rétention isolée avec backup-pruner
+│   ├── mirror.sh                # Copie miroir non destructive
 │   ├── restore.sh               # Restauration manuelle
 │   ├── restore-test.sh          # Test de restauration automatisé
-│   └── crontab
+│   └── crontab                  # Sauvegarde et test de restauration planifiés
 ├── monitoring/
 │   ├── prometheus.yml
 │   ├── alerts.yml
+│   ├── alertmanager.yml         # Récepteur local, sans notification externe
+│   ├── backup-exporter/
 │   └── grafana/                 # Dashboards provisionnés
 ├── scripts/
-│   ├── deploy.sh
+│   ├── install-mc.sh            # mc épinglé et vérifié par SHA-256
 │   ├── rotate-credential.sh     # Rotation en place d'un credential de service
+│   ├── lib-backup-mc.sh
 │   └── smoke-test.sh
-├── tests/                       # Tests de base (bash/pytest + boto3)
+├── tests/                       # Tests Bash et unitaires Python
 ├── api/
 │   ├── openapi.yaml             # Contrat OpenAPI du portail FastAPI (exporté)
 │   └── portal/                  # Service applicatif FastAPI (v1.3)
 ├── docs/
-│   ├── adr/                     # Décisions d'architecture (ADR-0001 à ADR-0003)
+│   ├── adr/                     # Décisions d'architecture
+│   ├── agents/
 │   ├── openapi-s3.yaml          # Documentation OpenAPI (S3 + endpoints MinIO)
-│   ├── veille-technologique.pdf # Fiche de veille (2 pages)
-│   ├── architecture.png
 │   ├── runbook.md               # Procédures d'exploitation / incident
-│   └── branding/                # Logo, charte, bannière
-└── .github/workflows/ci.yml     # Lint + tests automatiques
+│   └── veille-technologique.md  # Placeholder, recherche à rédiger
+└── .github/workflows/           # CI, sécurité et workflows de validation
 ```
 
 ---
@@ -336,7 +342,7 @@ Ouvrir la console dans un navigateur affiche un avertissement TLS attendu en dé
 
 ## 9. 🔧 Configuration
 
-Le détail des variables requises (identifiants MinIO, comptes applicatifs, RESTIC, ports et supervision) se trouve dans le fichier [`.env.example`](.env.example). Remplacez toutes les valeurs `CHANGER_` avant le démarrage; les images de conteneurs sont référencées par digest dans Compose et les Dockerfiles pour rendre les téléchargements reproductibles. La variable `MINIO_KMS_SECRET_KEY` est obligatoire : elle porte la clé maître du chiffrement au repos, ne se rotate pas, et sa perte rend les objets chiffrés indéchiffrables (voir `docs/adr/0001`).
+Le détail des variables requises (identifiants MinIO, comptes applicatifs, RESTIC, ports et supervision) se trouve dans le fichier [`.env.example`](.env.example). Remplacez toutes les valeurs `CHANGER_` avant le démarrage; les images externes sont référencées par digest dans Compose et les Dockerfiles, tandis que les images locales utilisent des tags de projet et des images de base épinglées. La variable `MINIO_KMS_SECRET_KEY` est obligatoire : elle porte la clé maître du chiffrement au repos, ne se rotate pas, et sa perte rend les objets chiffrés indéchiffrables (voir `docs/adr/0001`).
 
 ---
 
@@ -440,10 +446,10 @@ rclone sync vault:media     "$STAGING/media"     --fast-list --checksum
 
 restic snapshots >/dev/null 2>&1 || restic init
 restic backup "$STAGING" --tag minvault --host minvault
-
-restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
 restic check
 ```
+
+Le conteneur quotidien utilise `backup-writer`; la rétention `restic forget --prune` est exécutée séparément par `backup-prune` avec `backup-pruner`.
 
 ### Planification
 Dans le conteneur `backup`, `cron` exécute `backup.sh` selon `BACKUP_CRON` (par défaut : tous les jours à 02:00). Les sorties sont journalisées dans `/var/log/backup.log` et le statut est exposé à Prometheus (via fichier texte `node_exporter` textfile ou *Pushgateway*).
@@ -497,6 +503,7 @@ scrape_configs:
 **Alertes de base** (`monitoring/alerts.yml`) :
 - `MinIOInstanceDown` : un nœud ne répond plus depuis 2 min
 - `MinIOClusterCapacityLow` : capacité utilisable libre inférieure à 20 %
+- `MinIOBackupExporterSilent` : exporter ou métrique de sauvegarde absente
 - `MinIOBackupFailed` : la dernière sauvegarde a échoué (`minvault_backup_success == 0`)
 - `MinIOBackupStale` : dernière sauvegarde réussie > 26 h
 - `MinVaultRestoreTestFailed` : dernier test de restauration en échec
@@ -507,6 +514,8 @@ scrape_configs:
 
 > Les noms exacts des métriques dépendent de la version de MinIO (ex. `minio_cluster_capacity_usable_free_bytes`). Vérifiez-les depuis l'endpoint avant d'écrire vos règles.
 
+Prometheus est configuré pour transmettre les alertes à Alertmanager (`prom/alertmanager:v0.28.1`, image épinglée par digest). Le récepteur `local` ne transmet rien hors de la pile; configurez un récepteur e-mail ou webhook avant de compter sur une notification opérationnelle.
+
 ---
 
 ## 14. 🛡️ Sécurité
@@ -514,20 +523,22 @@ scrape_configs:
 - 🔑 **Secrets** hors Git (`.env`, `.gitignore`) ; analyse automatique via Gitleaks et Trivy (`.github/workflows/security.yml`)
 - 🔒 **TLS** obligatoire (Nginx, en-têtes de sécurité et TLS moderne) ; certificats Let's Encrypt en production
 - 🔐 **Chiffrement au repos (v1.1)** : `SSE-S3` activé par défaut sur tous les buckets du cluster et sur `minio-backup` via la clé maître `MINIO_KMS_SECRET_KEY` (approche *forward-only*, clé non rotative ; voir [`docs/adr/0001-sse-s3-static-key-forward-only.md`](docs/adr/0001-sse-s3-static-key-forward-only.md))
-- 🔄 **Rotation des credentials (v1.1)** : `./scripts/rotate-credential.sh <compte>` pour les 5 comptes de service (`app-docs`, `app-media`, `app-logs`, `auditeur`, `backup-agent`), avec mise à jour atomique de `.env` et recréation automatique du conteneur `backup` pour `backup-agent`. Sont hors périmètre : les comptes root, `RESTIC_PASSWORD` et `MINIO_KMS_SECRET_KEY` (voir [`docs/runbook.md`](docs/runbook.md) et [`docs/adr/0003-rotation-in-place-maintenance-window.md`](docs/adr/0003-rotation-in-place-maintenance-window.md))
+- 🔄 **Rotation des credentials (v1.1)** : `./scripts/rotate-credential.sh <compte>` prend en charge les six comptes de base (`app-docs`, `app-media`, `app-logs`, `auditeur`, `backup-agent`, `app-portal`). MinIO remplace leur secret en place; le consommateur concerné est ensuite redémarré pour relire `.env`. `backup-writer` et `backup-pruner` ne sont pas inclus dans ce script. Les comptes root, `RESTIC_PASSWORD` et `MINIO_KMS_SECRET_KEY` sont hors périmètre (voir [`docs/runbook.md`](docs/runbook.md) et [`docs/adr/0003-rotation-in-place-maintenance-window.md`](docs/adr/0003-rotation-in-place-maintenance-window.md))
 - 👤 **Moindre privilège** : un utilisateur = une politique minimale ; le root n'est utilisé que pour l'administration
 - 🚫 **Aucun accès anonyme** (`mc anonymous set none`)
 - 🧱 **Réseau Docker isolé** : seuls Nginx (et éventuellement Grafana/Prometheus/API) sont exposés ; `audit-receiver` et `minio-backup` ne publient aucun port sur l'hôte
 - 🧾 **Journal d'audit interne (v1.1)** : le service `audit-receiver` collecte les webhooks S3 du cluster et de `minio-backup` dans `/var/log/audit/events.ndjson` (volume `audit-journal`, rotation quotidienne gzip, rétention 90 jours, plafond 1 GiB). Consultation via `docker compose exec audit-receiver tail -n 50 /var/log/audit/events.ndjson`. Limites assumées : livraison best-effort, stockage mono-hôte, journal non infalsifiable ([`docs/adr/0002-audit-trail-self-hosted-best-effort.md`](docs/adr/0002-audit-trail-self-hosted-best-effort.md))
-- 🧊 **Immuabilité** : Object Lock Compliance et versionnage sur `backups-immutable` (Site A) et les buckets miroir MinIO créés avec `--with-lock`; les identifiants de sauvegarde quotidienne ne peuvent purger ni le dépôt ni les versions miroir
+- 🧊 **Immuabilité** : Object Lock Compliance et versionnage sur `backups-immutable` (Site A) et les buckets miroir MinIO nouvellement créés avec `--with-lock`. Le dépôt `restic-repo` est versionné mais sans Object Lock.
 - 🧪 **Images figées** par digest et analyse de vulnérabilités (Trivy)
 - 📏 **Limitation de débit / taille** configurée dans Nginx
 
 ### Portée réelle de l’immuabilité
 
-Sur `minio-backup`, le compte `backup-writer` écrit le dépôt restic et les miroirs. Restic 0.17.3 a été testé avec les permissions S3 `ListBucket`, `GetObject`, `PutObject` et `DeleteObject` limité à `restic-repo/.../locks/*` : il peut sauvegarder et vérifier, mais ne peut pas purger les snapshots. La rétention `forget --prune` tourne séparément dans `backup-prune`, avec `backup-pruner`, seul compte de service de sauvegarde disposant de `DeleteObject` sur le dépôt. Le bucket `restic-repo` est versionné mais sans Object Lock : restic doit supprimer ses verrous et le processus de rétention doit supprimer des objets. Les anciennes versions y sont expirées après 30 jours par ILM.
+Sur `minio-backup`, le compte `backup-writer` écrit dans `restic-repo` et les buckets miroir. Son IAM autorise `ListBucket`, `GetObject`, `PutObject` et `DeleteObject` uniquement sur les clés de verrou restic (`restic-repo/locks/*` et `restic-repo/*/locks/*`). Restic 0.17.3 a été testé empiriquement : cette suppression ciblée est nécessaire pour ses verrous; `backup`, `check` et les opérations ordinaires réussissent, tandis que le compte writer ne peut pas exécuter `forget --prune`. `backup-prune` utilise séparément `backup-pruner`, seul compte de service non-root autorisé à supprimer des objets du dépôt, avec une politique limitée à `restic-repo`.
 
-Les buckets miroir `MIRROR_BUCKET_PREFIX-<bucket>` sont créés avec Object Lock Compliance et la rétention `BACKUP_RETENTION` (30 jours par défaut); les écritures successives créent des versions protégées. MinIO refuse l’activation d’Object Lock sur un bucket préexistant sans verrouillage. Si `make init` signale cette situation, choisissez un préfixe neuf, exécutez `make init`, puis copiez les objets courants depuis les anciens buckets avec `rclone copy` et vérifiez-les avant de retirer l’ancien stockage. Cette copie ne reconstitue pas l’historique des versions. Pour une cible S3 externe, la création/verrouillage des buckets et leur politique de rétention restent à la charge de l’opérateur; le projet ne promet pas d’Object Lock externe sans vérification.
+Le bucket `restic-repo` est versionné et ses anciennes versions expirent après 30 jours par ILM, mais il n'a pas Object Lock : les verrous restic doivent pouvoir être supprimés et la rétention doit pouvoir purger des objets. Ainsi, l'IAM du writer interdit la purge générale de l'historique, mais ne rend pas le dépôt restic WORM. Les buckets de sauvegarde `backups-immutable` (Site A) et `MIRROR_BUCKET_PREFIX-<bucket>` (minio-backup) sont créés avec Object Lock Compliance et une rétention `BACKUP_RETENTION` (30 jours par défaut); les écritures successives y créent des versions protégées.
+
+MinIO refuse l’activation d’Object Lock sur un bucket préexistant sans verrouillage. Si `make init` signale cette situation, choisissez un préfixe neuf, exécutez `make init`, puis copiez les objets courants depuis les anciens buckets avec `rclone copy` et vérifiez-les avant de retirer l’ancien stockage. Cette copie ne reconstitue pas l’historique des versions. Pour une cible S3 externe, la création/verrouillage des buckets et leur politique de rétention restent à la charge de l’opérateur; le projet ne promet pas d’Object Lock externe sans vérification.
 
 ---
 
@@ -536,21 +547,22 @@ Les buckets miroir `MIRROR_BUCKET_PREFIX-<bucket>` sont créés avec Object Lock
 | Test | Fichier | Vérifie |
 |------|---------|---------|
 | Smoke test | `scripts/smoke-test.sh` | Cluster up, API répond, console accessible |
-| Droits d'accès | `tests/test_policies.*` | `app-media` ne peut pas lire `documents` |
-| Accès anonyme | `tests/test_anonymous.*` | Refus 403 sans identifiants |
-| Versionnage | `tests/test_versioning.*` | Suppression récupérable |
-| Sauvegarde | `tests/test_backup.*` | Snapshot créé et valide |
+| Droits d'accès | `tests/test_policies.sh` | Refus d'accès inter-bucket |
+| Accès anonyme | `tests/test_anonymous.sh` | Refus 403 sans identifiants |
+| Versionnage | `tests/test_versioning.sh` | Suppression récupérable |
+| Sauvegarde et miroir | `tests/test_mirror.sh` | Copie miroir, sauvegarde et restauration après panne du site |
 | Restauration | `backup/restore-test.sh` | Checksums identiques après restauration |
-| Tolérance aux pannes | `tests/test_failover.*` | Arrêt d'un nœud → service toujours disponible |
+| Tolérance aux pannes | `tests/test_mirror.sh` | Bascule Site B et restauration après arrêt de Site A |
 | Chiffrement SSE-S3 | `tests/test_sse.sh` | Chiffrement `AES256` par défaut sur cluster et `minio-backup` |
 | Object Lock (WORM) | `tests/test_object_lock.sh` | Refus de suppression d'un objet verrouillé sur `backups-immutable` |
 | Audit S3 | `tests/test_audit.sh` | Traçabilité `primary` / `backup` et persistance après redémarrage |
-| Rotation credentials | `tests/test_credential_rotation.sh` | Rejet de l'ancien secret, validation du nouveau et cycle `backup` pour les 5 comptes |
+| Rotation credentials | `tests/test_credential_rotation.sh` | Rejet de l'ancien secret, validation du nouveau et cycle des 6 comptes de base |
 | Supervision | `.github/workflows/v07-monitoring.yml` | 4 cibles MinIO, exporter backup, Grafana et règles chargées |
-| Forteresse v1.1 | `.github/workflows/v11-forteresse.yml` | Chaîne d'audit et rotation des 5 credentials de bout en bout |
+| Forteresse v1.1 | `.github/workflows/v11-forteresse.yml` | Chaîne d'audit et rotation des 6 credentials de base |
 | Miroir & failover | `tests/test_mirror.sh` | Réplication Site B, conservation après suppression, bascule totale de Site A et restauration SHA-256 |
 | Miroir v1.2 | `.github/workflows/v12-miroir.yml` | Profil `site-b`, failover/restauration et métriques/alertes miroir |
 | Sécurité CI | `.github/workflows/security.yml` | Détection de secrets (Gitleaks) et vulnérabilités (Trivy) |
+| Tests audit/exporter | `tests/test_audit_receiver.py`, `tests/test_backup_exporter.py` | Rotation, plafonds, rétention et métriques PASS/FAIL, RTO/RPO |
 
 Exécution du test de restauration v0.6 :
 
@@ -568,7 +580,7 @@ Le workflow GitHub Actions [`.github/workflows/v06-restore.yml`](.github/workflo
 Validation de la supervision :
 
 ```bash
-docker compose up -d backup-exporter prometheus grafana
+docker compose up -d backup-exporter alertmanager prometheus grafana
 curl -fsS http://localhost:9090/-/ready
 curl -fsS http://localhost:3000/api/health
 ```
@@ -625,10 +637,10 @@ Le portail applicatif **FastAPI** (v1.3, exposé uniquement en HTTPS sur `https:
 
 | Axe | Livrable | Emplacement / statut |
 |-----|----------|----------------------|
-| **Veille technologique** | Fiche de 2 pages : état de l'art, comparaison ≥ 3 outils (MinIO, Ceph/RGW, SeaweedFS, Garage…), avantages, limites, sources | `docs/veille-technologique.pdf` |
-| **Technique** | Dépôt Git public, README, démo fonctionnelle, Docker Compose, tests de base, doc d'API (OpenAPI) | ce dépôt |
+| **Veille technologique** | Fiche de 2 pages : état de l'art, comparaison ≥ 3 outils, avantages, limites et sources | Placeholder [`docs/veille-technologique.md`](docs/veille-technologique.md); recherche et livrable final à produire |
+| **Technique** | Dépôt Git, README, démo fonctionnelle, Docker Compose, tests de base, doc d'API (OpenAPI) | ce dépôt (privé; publication publique à faire) |
 | **Publication** | Article/tutoriel (Medium, Dev.to, LinkedIn ou blog école) + **vidéo de démo 3–5 min** | liens à ajouter ci-dessous |
-| **Branding** | Nom, logo, charte graphique minimale, bannière du dépôt, présentation d'équipe | `docs/branding/` |
+| **Branding** | Nom, logo, charte graphique minimale, bannière du dépôt, présentation d'équipe | À réaliser |
 | **Participation communautaire** | ≥ 1 contribution externe (réponse Stack Overflow, issue/PR open source, meetup, atelier) | liens à ajouter ci-dessous |
 
 **Liens :**
@@ -641,11 +653,11 @@ Le portail applicatif **FastAPI** (v1.3, exposé uniquement en HTTPS sur `https:
 
 ---
 
-## 19. 👥 Équipe, licence, remerciements
+## 19. 👥 Équipe, licence et références
 
 **Équipe :** _Noms, rôles et liens (GitHub/LinkedIn) à compléter._
 
-**Licence :** MIT (à confirmer). Note : MinIO est distribué sous licence **AGPLv3** ; restic (BSD-2) et rclone (MIT).
+**Licence du projet :** à définir avant publication; aucune licence de dépôt n'est actuellement déclarée. MinIO est distribué sous **AGPLv3**; restic sous BSD-2 et rclone sous MIT.
 
 **Références**
 - MinIO — <https://min.io/docs/>

@@ -4,11 +4,11 @@ Statut : accepté — 2026-11-26
 
 ## Contexte
 
-v1.1 doit fournir une procédure de rotation des clés d'accès qui reste synchronisée avec les consommateurs. MinIO ne permet pas de modifier le secret d'un utilisateur : il faut le supprimer et le recréer, et les consommateurs ne lisent leur secret qu'au démarrage.
+v1.1 doit fournir une procédure de rotation des credentials qui reste synchronisée avec les consommateurs. L'hypothèse initiale selon laquelle MinIO ne permettait pas de modifier le secret d'un utilisateur a été réfutée par un test sur la version utilisée (`RELEASE.2026-11-16T00-11-40Z`) : `mc admin user add` remplace le secret d'une identité existante en place, l'ancien secret est refusé, le nouveau fonctionne et les politiques attachées sont conservées. La rotation ne nécessite donc ni suppression ni recréation de l'utilisateur.
 
 ## Décision
 
-Faire tourner, **en place et avec une courte fenêtre de maintenance**, les six credentials de service (`app-docs`, `app-media`, `app-logs`, `auditeur`, `backup-agent`, `app-portal`) : arrêt des consommateurs (`backup` pour `backup-agent`, `api` pour `app-portal`), recréation de l'utilisateur avec le nouveau secret, réécriture atomique de `.env`, redémarrage, vérification. Les noms d'utilisateurs restent stables. Le script est **déclenché par l'opérateur**, jamais planifié ; la cadence recommandée (90 jours) vit dans le runbook. Un verrou empêche deux rotations concurrentes, et aucun ancien secret n'est conservé : un échec se rattrape en relançant la rotation.
+Mettre à jour en place le secret des six credentials de service (`app-docs`, `app-media`, `app-logs`, `auditeur`, `backup-agent`, `app-portal`), réécrire atomiquement `.env`, puis redémarrer le consommateur concerné pour qu'il relise son secret. La courte interruption correspond à la synchronisation du consommateur, pas à une limitation de MinIO ni à une recréation du compte. Les noms d'utilisateurs et leurs politiques restent stables. Le script est **déclenché par l'opérateur**, jamais planifié; la cadence recommandée (90 jours) vit dans le runbook. Un verrou empêche deux rotations concurrentes, et aucun ancien secret n'est conservé : un échec se rattrape en relançant la rotation.
 
 Sont explicitement **hors rotation** : les comptes root (désormais hors du dispositif puisque `api` s'authentifie avec `app-portal`), `RESTIC_PASSWORD` (cérémonie manuelle) et la clé maître SSE (immuable par conception).
 
