@@ -13,46 +13,14 @@ jobs:
   portal-e2e:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install MinIO client
         run: ./scripts/install-mc.sh
 
       - name: Prepare test environment
         run: |
-          {
-            echo "MINIO_ROOT_USER=minvault-admin"
-            echo "MINIO_ROOT_PASSWORD=$(openssl rand -hex 16)"
-            echo "MINIO_PROMETHEUS_AUTH_TYPE=public"
-            echo "MINIO_KMS_SECRET_KEY=minvault-sse:$(openssl rand -base64 32)"
-            echo "BACKUP_MINIO_ROOT_USER=backup-admin"
-            echo "BACKUP_MINIO_ROOT_PASSWORD=$(openssl rand -hex 16)"
-            echo "RESTIC_PASSWORD=$(openssl rand -hex 16)"
-            echo "BACKUP_AGENT_SECRET=$(openssl rand -hex 16)"
-            echo "BACKUP_WRITE_USER=backup-writer"
-            echo "BACKUP_WRITE_SECRET=$(openssl rand -hex 16)"
-            echo "BACKUP_PRUNE_USER=backup-pruner"
-            echo "BACKUP_PRUNE_SECRET=$(openssl rand -hex 16)"
-            echo "APP_DOCS_SECRET=$(openssl rand -hex 16)"
-            echo "APP_MEDIA_SECRET=$(openssl rand -hex 16)"
-            echo "APP_LOGS_SECRET=$(openssl rand -hex 16)"
-            echo "AUDITOR_SECRET=$(openssl rand -hex 16)"
-            echo "APP_PORTAL_SECRET=$(openssl rand -hex 16)"
-            echo "PORTAL_USER=portal"
-            echo "PORTAL_PASSWORD=$(openssl rand -hex 16)"
-            echo "PORTAL_PUBLIC_S3_ENDPOINT=https://s3.localhost:8443"
-            echo "PORTAL_PUBLIC_URL=https://portal.localhost:8443"
-            echo "PORTAL_ALLOWED_BUCKETS=\"documents media\""
-            echo "PORTAL_MAX_UPLOAD_BYTES=104857600"
-            echo "GRAFANA_ADMIN_USER=admin"
-            echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 16)"
-            echo "NGINX_HTTP_PORT=8080"
-            echo "NGINX_HTTPS_PORT=8443"
-            echo "MINIO_ENDPOINT=https://s3.localhost:8443"
-            echo "MC_INSECURE=1"
-            echo "PROMETHEUS_PORT=9090"
-            echo "GRAFANA_PORT=3000"
-          } > .env
+          ./scripts/ci-env.sh
           printf '127.0.0.1 s3.localhost console.localhost portal.localhost\n' \
             | sudo tee -a /etc/hosts
           ./scripts/gen-certs.sh

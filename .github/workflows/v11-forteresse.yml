@@ -16,44 +16,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install MinIO client
         run: ./scripts/install-mc.sh
 
       - name: Prepare test environment
         run: |
-          cat > .env <<'EOF'
-          MINIO_ROOT_USER=minvault-admin
-          MINIO_ROOT_PASSWORD=minvault-root-password-123
-          BACKUP_MINIO_ROOT_USER=backup-admin
-          BACKUP_MINIO_ROOT_PASSWORD=backup-root-password-123
-          RESTIC_PASSWORD=restic-password-123
-          BACKUP_AGENT_SECRET=backup-agent-password-123
-          BACKUP_WRITE_USER=backup-writer
-          BACKUP_WRITE_SECRET=backup-writer-password-123
-          BACKUP_PRUNE_USER=backup-pruner
-          BACKUP_PRUNE_SECRET=backup-pruner-password-123
-          APP_DOCS_SECRET=app-docs-password-123
-          APP_MEDIA_SECRET=app-media-password-123
-          APP_LOGS_SECRET=app-logs-password-123
-          AUDITOR_SECRET=auditor-password-123
-          GRAFANA_ADMIN_PASSWORD=grafana-password-123
-          NGINX_HTTP_PORT=8080
-          NGINX_HTTPS_PORT=8443
-          MINIO_ENDPOINT=https://s3.localhost:8443
-          MC_INSECURE=1
-          PORTAL_USER=portal
-          PORTAL_PUBLIC_S3_ENDPOINT=https://s3.localhost:8443
-          PORTAL_ALLOWED_BUCKETS="documents media"
-          PORTAL_MAX_UPLOAD_BYTES=104857600
-          EOF
-          echo \
-            "MINIO_KMS_SECRET_KEY=minvault-sse:$(openssl rand -base64 32)" \
-            >> .env
-          echo "APP_PORTAL_SECRET=$(openssl rand -hex 16)" >> .env
-          echo "PORTAL_PASSWORD=$(openssl rand -hex 16)" >> .env
-          echo "MINIO_AUDIT_WEBHOOK_AUTH_TOKEN=$(openssl rand -hex 32)" >> .env
+          ./scripts/ci-env.sh
           printf '127.0.0.1 s3.localhost console.localhost portal.localhost\n' \
             | sudo tee -a /etc/hosts
           ./scripts/gen-certs.sh
