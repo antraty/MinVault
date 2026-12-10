@@ -64,7 +64,11 @@ trap cleanup EXIT
 : "${APP_DOCS_SECRET:?APP_DOCS_SECRET est requis pour créer les témoins}"
 
 mkdir -p "$WITNESS_DIR" "$RESTORE_DIR" "$STATUS_DIR"
-cat > "$TEST_RCLONE_CONFIG" <<EOF
+# Le fichier contient APP_DOCS_SECRET : umask 077 garantit qu'il n'est jamais
+# lisible par les autres processus du conteneur (0600 dès la création).
+(
+  umask 077
+  cat > "$TEST_RCLONE_CONFIG" <<EOF
 [test]
 type = s3
 provider = Minio
@@ -74,6 +78,8 @@ secret_access_key = ${APP_DOCS_SECRET}
 endpoint = ${TEST_ENDPOINT}
 region = us-east-1
 EOF
+)
+chmod 600 "$TEST_RCLONE_CONFIG"
 
 printf 'Création des données témoins\n'
 printf 'MinVault restore test\n' > "$WITNESS_DIR/hello.txt"
