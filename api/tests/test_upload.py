@@ -267,7 +267,9 @@ def test_ui_upload_oversized_redirects_with_error(
     settings: Settings, auth: tuple[str, str]
 ) -> None:
     app, stubber = _make_limited_client(settings, max_bytes=5)
-    with stubber, TestClient(app) as limited_client:
+    with stubber, TestClient(
+        app, base_url="https://portal.localhost:8443"
+    ) as limited_client:
         login = limited_client.post(
             "/login",
             data={"username": auth[0], "password": auth[1], "next": "/ui"},

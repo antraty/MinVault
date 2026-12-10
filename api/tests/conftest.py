@@ -77,7 +77,9 @@ def client(settings: Settings, storage: PortalStorage) -> TestClient:
 def ui_client(
     settings: Settings, storage: PortalStorage, auth: tuple[str, str]
 ):
-    with TestClient(create_app(settings, storage=storage)) as test_client:
+    with TestClient(
+        create_app(settings, storage=storage), base_url=settings.public_url
+    ) as test_client:
         response = test_client.post(
             "/login",
             data={"username": auth[0], "password": auth[1], "next": "/ui"},
