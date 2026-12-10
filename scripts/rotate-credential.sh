@@ -227,7 +227,8 @@ rotation_pending=0
 export "${secret_var}=${new_secret}"
 
 if (( consumer_refresh == 1 )); then
-  docker compose --env-file "$ENV_FILE" up -d --no-deps --force-recreate "$consumer_service"
+  docker compose --env-file "$ENV_FILE" up -d --no-deps --force-recreate \
+    --wait --wait-timeout 120 "$consumer_service"
   consumer_refresh=0
 fi
 
