@@ -4,112 +4,58 @@
 <meta charset="utf-8">
 <title>Rapport de suivi et d'avancement — MinVault</title>
 <style>
-@page { size: A4; margin: 17mm 18mm 18mm; }
+@page { size: A4; margin: 18mm 20mm; }
 * { box-sizing: border-box; }
-body { font: 10pt/1.42 Arial, sans-serif; color: #182739; margin: 0; }
-h1 { font-size: 25pt; color: #101720; margin: 0 0 5mm; }
-h2 { font-size: 15pt; color: #2452b3; border-bottom: 2px solid #fe9b1a; padding-bottom: 2mm; margin: 0 0 4mm; }
-h3 { font-size: 11pt; color: #2452b3; margin: 4mm 0 1mm; }
-p { margin: 1.5mm 0 2.5mm; }
-ul, ol { margin: 1mm 0 3mm; padding-left: 6mm; }
-li { margin: 1mm 0; }
-.cover { padding-top: 16mm; }
-.eyebrow { color: #fe9b1a; font-weight: bold; letter-spacing: 1.5px; text-transform: uppercase; }
-.subtitle { font-size: 14pt; color: #4b6076; }
-.meta { margin-top: 8mm; padding: 4mm; background: #f1f5fa; border-left: 4px solid #2452b3; }
-.callout { padding: 3mm 4mm; background: #fff4e6; border-left: 4px solid #fe9b1a; margin: 3mm 0; break-inside: avoid; }
-table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-size: 8.5pt; }
-tr { break-inside: avoid; }
-th { background: #182739; color: white; text-align: left; }
-th, td { padding: 2mm; border: 1px solid #cdd9e5; vertical-align: top; }
-tr:nth-child(even) td { background: #f1f5fa; }
-.status { font-weight: bold; white-space: nowrap; }
-.done { color: #176b42; }
-.pending { color: #a65b00; }
+body { font: 13pt/1.75 "Z003", cursive; color: #000; margin: 0; }
+h1 { font-size: 25pt; font-weight: normal; margin: 0 0 5mm; }
+h2 { font-size: 17pt; font-weight: normal; margin: 0 0 4mm; }
+h3 { font-size: 14pt; font-weight: normal; margin: 5mm 0 1mm; }
+p { margin: 2mm 0 3mm; }
+ol { margin: 1mm 0 4mm; padding-left: 8mm; }
+li { margin: 2mm 0; }
+.cover { padding-top: 12mm; }
+.subtitle { font-size: 15pt; }
+.meta { margin: 7mm 0; }
 .page { break-before: page; }
-.small { font-size: 8pt; color: #4b6076; }
-a { color: #2452b3; text-decoration: none; }
-footer { position: fixed; bottom: -11mm; left: 0; right: 0; color: #727c8e; font-size: 8pt; border-top: 1px solid #cdd9e5; padding-top: 2mm; }
+.small { font-size: 10pt; }
+a { color: #000; text-decoration: underline; }
 </style>
 </head>
 <body>
-<footer>MinVault · Rapport de suivi · 10 décembre 2026</footer>
 <section class="cover">
-  <div class="eyebrow">Projet L2 · Cloud / DevOps</div>
-  <h1>Rapport de suivi<br>et d'avancement</h1>
-  <div class="subtitle">MinVault — stockage objet S3 auto-hébergé</div>
-  <div class="meta"><b>Date :</b> 10 décembre 2026<br><b>Branche examinée :</b> main<br><b>Dernier commit parcouru :</b> <code>03ec4c5</code> (mise à jour des documentations v1.1)<br><b>Base de suivi :</b> historique Git jusqu'au 10/12/2026 et état des livrables présents dans le dépôt local.</div>
-  <h2 style="margin-top:12mm">Synthèse</h2>
-  <p>Le socle technique a progressé des versions minimales v0.1–v0.6 vers les versions v1.0–v1.3 : stockage MinIO distribué, accès TLS, contrôle IAM, sauvegarde et restauration, supervision, sécurité renforcée, réplication miroir et portail web. Les commits récents documentent aussi des corrections de fiabilité, de sécurité et de CI.</p>
-  <p>Le commit <code>03ec4c5</code> ajoute la fiche de veille de deux pages, le branding, le brouillon d'article et la licence, et met à jour le README. La vidéo de démonstration est présente. Le schéma <code>docs/architecture.png</code> est dans l'espace de travail mais reste non suivi par Git au moment de ce rapport. La publication externe de l'article et une contribution communautaire restent à réaliser et à prouver.</p>
-  <div class="callout"><b>État Git :</b> après le commit documentaire <code>03ec4c5</code>, aucun conflit de fusion n'apparaît au dernier contrôle. Le commit supprime <code>docs/runbook.md</code> ; confirmer que cette suppression est intentionnelle avant la remise.</div>
+  <h1>Rapport d'avancement</h1>
+  <div class="subtitle">Projet MinVault</div>
+  <div class="meta">10 décembre 2026</div>
+  <p>J'ai commencé par mettre en place le stockage objet avec MinIO. J'ai organisé le cluster, les buckets et les accès, puis j'ai ajouté le proxy HTTPS pour accéder aux services.</p>
+  <p>Ensuite, j'ai travaillé sur la sauvegarde avec rclone et restic. J'ai ajouté le versionnage et un scénario de restauration pour vérifier que les données peuvent être récupérées.</p>
 </section>
 
 <section class="page">
-<h2>1. Évolution retracée dans Git</h2>
-<table>
-<thead><tr><th>Période / jalon</th><th>Éléments établis dans le projet</th><th>État</th></tr></thead>
-<tbody>
-<tr><td>v0.1–v0.6<br>Socle minimal</td><td>Cluster MinIO à quatre nœuds, reverse proxy TLS, buckets et politiques, versionnage, sauvegarde rclone/restic et scénario de restauration.</td><td class="status done">Implémenté</td></tr>
-<tr><td>v0.7–v1.0</td><td>Prometheus/Grafana, exporteur de sauvegarde, tests Bash, contrat OpenAPI et workflows CI.</td><td class="status done">Implémenté</td></tr>
-<tr><td>v1.1 · Forteresse</td><td>Chiffrement SSE-S3, journal d'audit, rotation des identifiants de service.</td><td class="status done">Implémenté</td></tr>
-<tr><td>v1.2 · Miroir</td><td>Réplication unidirectionnelle vers un second service objet, métriques et alertes associées.</td><td class="status done">Implémenté</td></tr>
-<tr><td>v1.3 · Portail</td><td>API FastAPI et interface web, téléversement, versions, URLs pré-signées et restauration non destructive.</td><td class="status done">Implémenté</td></tr>
-<tr><td>9–10 déc. 2026<br>durcissement</td><td>Historique récent : masquage des secrets dans les commandes, rotation plus sûre, immuabilité de sauvegarde, mesures RTO/RPO corrigées, alertes absentes, images et outils figés, tests d'audit, sauvegarde non-root, durcissement des volumes, découverte Site B conditionnelle et corrections d'initialisation/CI.</td><td class="status done">Commits présents</td></tr>
-<tr><td>10 déc. 2026<br>présentation</td><td>Application de la charte graphique à la plateforme et fusion de la branche de présentation (commits <code>793ef49</code> et <code>610c095</code>).</td><td class="status done">Fusionné</td></tr>
-<tr><td>10 déc. 2026<br>documents v1.1</td><td>Commit <code>03ec4c5</code> : fiche de veille finale, logo, bannière, mini-charte, brouillon d'article, licence MIT et actualisation du README. Il retire aussi <code>docs/runbook.md</code> et deux fichiers d'instructions.</td><td class="status done">Commit présent</td></tr>
-</tbody></table>
-<p class="small">Le tableau résume les messages de commit et les états décrits dans le rapport précédent ; il ne remplace pas une nouvelle exécution de l'ensemble de la suite de tests.</p>
-
-<h2>2. État des livrables</h2>
-<table>
-<thead><tr><th>Livrable</th><th>État constaté</th><th>Suite nécessaire</th></tr></thead>
-<tbody>
-<tr><td>Fiche de veille</td><td><code>docs/Fiche_Veille_Technologique_MinVault_Groupe_9_Final.pdf</code> existe et fait 2 pages A4.</td><td>Relire les sources, la date de consultation et le contenu avant remise.</td></tr>
-<tr><td>Branding</td><td>Logo, bannière et mini-charte présents dans <code>docs/branding/</code>.</td><td>Vérifier les liens du README après le commit documentaire.</td></tr>
-<tr><td>Schéma</td><td><code>docs/architecture.png</code> présent dans le répertoire local et référencé par le README, mais non suivi par Git au dernier contrôle.</td><td>Ajouter au prochain commit et confirmer le lien.</td></tr>
-<tr><td>Équipe</td><td>Cinq membres et rôles fournis par l'équipe et inscrits dans le README mis à jour.</td><td>Relire la mise en forme finale.</td></tr>
-<tr><td>Vidéo de démo</td><td><code>docs/video/minvault-demo.mp4</code> ; durée vérifiée : 3 min 56 s.</td><td>Confirmer que le rendu montre bien tous les services et le test de restauration attendus.</td></tr>
-<tr><td>Article</td><td><code>docs/article-minvault.md</code> est un brouillon local.</td><td>Relire, publier sur une plateforme et ajouter l'URL publique.</td></tr>
-<tr><td>Licence</td><td>Licence MIT ajoutée par le commit <code>03ec4c5</code>.</td><td>Vérifier que le texte du README correspond à ce choix.</td></tr>
-<tr><td>Dépôt public</td><td>La page GitHub <code>antraty/MinVault</code> a été vérifiée publique.</td><td>Reconfirmer après la prochaine publication si nécessaire.</td></tr>
-<tr><td>Contribution communautaire</td><td>Aucun lien ni justificatif externe constaté dans les livrables examinés.</td><td>Réaliser une réponse, issue/PR utile ou intervention et enregistrer la preuve.</td></tr>
-</tbody></table>
+  <h2>Avancement des étapes</h2>
+  <ol>
+    <li><b>Stockage :</b> j'ai déployé MinIO en quatre nœuds et séparé les données dans plusieurs buckets.</li>
+    <li><b>Accès :</b> j'ai configuré les comptes et les droits d'accès, puis j'ai ajouté HTTPS avec Nginx.</li>
+    <li><b>Sauvegarde :</b> j'ai préparé la copie des données avec rclone et les snapshots restic. J'ai aussi prévu un test de restauration.</li>
+    <li><b>Surveillance :</b> j'ai ajouté Prometheus et Grafana pour suivre l'état du stockage et des sauvegardes.</li>
+    <li><b>Sécurité :</b> j'ai ajouté le chiffrement, le journal d'audit, la rotation de certains identifiants et des contrôles sur les sauvegardes.</li>
+    <li><b>Portail :</b> j'ai développé une API et une interface web pour envoyer des fichiers, voir les versions et restaurer un fichier.</li>
+    <li><b>Présentation :</b> j'ai préparé la fiche de veille, le logo, la bannière et la mini-charte. La vidéo de démonstration dure 3 minutes 56 secondes.</li>
+  </ol>
+  <p>J'ai aussi rédigé un brouillon d'article et une réponse technique sur l'utilisation de rclone et restic avec MinIO.</p>
+  <p>La réponse est enregistrée dans <code>docs/contribution-communautaire.md</code>. Je ne l'ai pas encore publiée sur un forum.</p>
 </section>
 
 <section class="page">
-<h2>3. Plateforme et limites à retenir</h2>
-<h3>Architecture et exploitation</h3>
-<ul>
-<li>Le déploiement compose le stockage objet MinIO avec Nginx, le portail FastAPI, Prometheus/Grafana et une chaîne de sauvegarde fondée sur rclone et restic.</li>
-<li>Les scénarios de sécurité incluent les identités et politiques, TLS, le chiffrement SSE-S3, l'audit et la rotation des identifiants.</li>
-<li>Le miroir et l'instance de sauvegarde apportent des scénarios de copie et de reprise, mais une cible exécutée sur le même hôte ne constitue pas une protection contre la perte physique de ce site.</li>
-</ul>
-<h3>Limites techniques</h3>
-<ul>
-<li>Une stack sur une seule machine ne démontre pas une haute disponibilité entre domaines de panne physiques.</li>
-<li>Les certificats auto-signés conviennent au développement local, pas à un service public de production.</li>
-<li>Le chiffrement SSE-S3 décrit dans les ADR est forward-only avec une clé maître statique ; le journal interne est best-effort et administrable depuis l'hôte.</li>
-<li>Les changements de fonctionnalités et de distribution des composants imposent de vérifier les versions et licences amont avant un déploiement réel.</li>
-</ul>
-
-<h2>4. Équipe</h2>
-<table><thead><tr><th>Membre</th><th>Rôle et contributions</th></tr></thead><tbody>
-<tr><td>ANTRATIA</td><td>Chef de projet — planning, coordination, suivi et échanges.</td></tr>
-<tr><td>RAJAONARINALALA Amboaranajoro Eddie Mickael</td><td>Développeur intégral — intégration au serveur S3, API et tests.</td></tr>
-<tr><td>RATOVOHARISON Aroniaina Fortunat</td><td>Infrastructure / DevOps — Docker Compose, déploiement, sauvegardes et monitoring.</td></tr>
-<tr><td>ANDRIANAVALONA Ango Valintsafidy</td><td>Sécurité — IAM, chiffrement et gestion des secrets.</td></tr>
-<tr><td>RAJAONAH Tendrilalaina Herimino</td><td>Communication / documentation — README, veille, article et vidéo.</td></tr>
-</tbody></table>
-
-<h2>5. Priorités de clôture</h2>
-<ol>
-<li>Confirmer que la suppression de <code>docs/runbook.md</code> dans le dernier commit est intentionnelle ; ajouter <code>docs/architecture.png</code> au suivi Git.</li>
-<li>Publier le brouillon de l'article, ajouter son URL, réaliser une contribution externe et conserver une preuve vérifiable.</li>
-<li>Exécuter une validation finale reproductible de la stack et de la restauration sur la version qui sera remise ; archiver les résultats.</li>
-<li>Reconfirmer l'accès public GitHub et préparer une cible de sauvegarde hors hôte si une résilience réelle hors site est revendiquée.</li>
-</ol>
-<p class="small">Rapport établi à partir des commits disponibles jusqu'au 10/12/2026, du rapport précédent et des fichiers locaux observés. Les statuts Git peuvent changer après génération de ce document.</p>
+  <h2>Ce qu'il me reste à faire</h2>
+  <ol>
+    <li>Publier l'article et ajouter son lien dans le README.</li>
+    <li>Ajouter le schéma d'architecture au dépôt Git.</li>
+    <li>Publier la réponse que j'ai préparée et ajouter son lien dans le README. Pour l'instant, elle reste un brouillon local.</li>
+    <li>Faire une dernière vérification de la démonstration et de la restauration avant la remise.</li>
+  </ol>
+  <h2>Mon équipe</h2>
+  <p>ANTRATIA coordonne le projet. RAJAONARINALALA Amboaranajoro Eddie Mickael s'occupe du développement, du serveur S3, de l'API et des tests. RATOVOHARISON Aroniaina Fortunat travaille sur l'infrastructure, le déploiement et les sauvegardes. ANDRIANAVALONA Ango Valintsafidy travaille sur la sécurité. RAJAONAH Tendrilalaina Herimino prépare la documentation et la communication.</p>
+  <p>Le projet fonctionne sur une seule machine de développement. La copie de sauvegarde qui tourne sur cette même machine ne protège pas contre la perte de l'hôte entier.</p>
 </section>
 </body>
 </html>

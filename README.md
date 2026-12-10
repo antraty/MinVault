@@ -145,7 +145,7 @@ Mettre en place un stockage compatible S3 auto-hébergé avec politiques d'accè
 |-----------|------|
 | **MinIO (×4)** | Stockage objet distribué, API S3, console |
 | **Nginx** | Reverse proxy, terminaison TLS, répartition de charge, limitation de débit |
-| **minio-backup** | Instance MinIO indépendante servant de cible de sauvegarde (site distinct simulé) |
+| **minio-backup** | Instance MinIO indépendante servant de cible de sauvegarde ; en développement, elle partage le même hôte que le cluster |
 | **audit-receiver** | Récepteur interne d'audit S3 (NDJSON sur volume persistant, rotation gzip, métriques Prometheus) |
 | **restic** | Sauvegarde chiffrée, dédupliquée, avec snapshots et rétention |
 | **rclone** | Accès/synchronisation S3, copie vers cibles externes |
@@ -248,10 +248,15 @@ minvault/
 │   └── portal/                  # Service applicatif FastAPI (v1.3)
 ├── docs/
 │   ├── adr/                     # Décisions d'architecture
-│   ├── agents/
+│   ├── branding/                # Logo, bannière et mini-charte
+│   ├── architecture.png         # Schéma d'architecture
+│   ├── Fiche_Veille_Technologique_MinVault_Groupe_9_Final.pdf
 │   ├── openapi-s3.yaml          # Documentation OpenAPI (S3 + endpoints MinIO)
-│   ├── runbook.md               # Procédures d'exploitation / incident
-│   └── veille-technologique.md  # Placeholder, recherche à rédiger
+│   ├── rapport-suivi-avancement.pdf
+│   ├── veille-technologique.md  # Source de la fiche de veille
+│   ├── article-minvault.md      # Brouillon d'article
+│   ├── contribution-communautaire.md # Réponse préparée, non publiée
+│   └── video/                   # Vidéo de démo et tutoriel
 └── .github/workflows/           # CI, sécurité et workflows de validation
 ```
 
@@ -443,7 +448,7 @@ mc ilm rule add vault/documents --noncurrent-expire-days 30
 
 ### Réplication miroir hors site (v1.2)
 
-`backup/mirror.sh` copie de façon **non destructive** (`rclone copy`, jamais `sync`) les buckets `documents`, `media` et `logs` vers une cible S3 hors site (second MinIO/Site B, Backblaze B2, Wasabi) : une suppression sur Site A n'est jamais propagée. Le script s'exécute à la fin de chaque sauvegarde réussie, peut être lancé à la demande, et expose `minvault_mirror_success`, `minvault_mirror_last_success_timestamp_seconds` et `minvault_mirror_duration_seconds` via `backup-exporter`. Paramétrage (`MIRROR_*`), alertes et procédure de bascule/restauration : voir [`docs/runbook.md`](docs/runbook.md).
+`backup/mirror.sh` copie de façon **non destructive** (`rclone copy`, jamais `sync`) les buckets `documents`, `media` et `logs` vers une cible S3 configurée : une suppression sur Site A n'est jamais propagée. Le script s'exécute à la fin de chaque sauvegarde réussie, peut être lancé à la demande, et expose `minvault_mirror_success`, `minvault_mirror_last_success_timestamp_seconds` et `minvault_mirror_duration_seconds` via `backup-exporter`. Les variables `MIRROR_*` sont décrites dans `.env.example`; les choix de sécurité associés sont documentés dans `docs/adr/`.
 
 ### Flux de sauvegarde (`backup/backup.sh` — principe)
 
@@ -534,7 +539,7 @@ Prometheus est configuré pour transmettre les alertes à Alertmanager (`prom/al
 - 🔑 **Secrets** hors Git (`.env`, `.gitignore`) ; analyse automatique via Gitleaks et Trivy (`.github/workflows/security.yml`)
 - 🔒 **TLS** obligatoire (Nginx, en-têtes de sécurité et TLS moderne) ; certificats Let's Encrypt en production
 - 🔐 **Chiffrement au repos (v1.1)** : `SSE-S3` activé par défaut sur tous les buckets du cluster et sur `minio-backup` via la clé maître `MINIO_KMS_SECRET_KEY` (approche *forward-only*, clé non rotative ; voir [`docs/adr/0001-sse-s3-static-key-forward-only.md`](docs/adr/0001-sse-s3-static-key-forward-only.md))
-- 🔄 **Rotation des credentials (v1.1)** : `./scripts/rotate-credential.sh <compte>` prend en charge les six comptes de base (`app-docs`, `app-media`, `app-logs`, `auditeur`, `backup-agent`, `app-portal`). MinIO remplace leur secret en place; le consommateur concerné est ensuite redémarré pour relire `.env`. `backup-writer` et `backup-pruner` ne sont pas inclus dans ce script. Les comptes root, `RESTIC_PASSWORD` et `MINIO_KMS_SECRET_KEY` sont hors périmètre (voir [`docs/runbook.md`](docs/runbook.md) et [`docs/adr/0003-rotation-in-place-maintenance-window.md`](docs/adr/0003-rotation-in-place-maintenance-window.md))
+- 🔄 **Rotation des credentials (v1.1)** : `./scripts/rotate-credential.sh <compte>` prend en charge les six comptes de base (`app-docs`, `app-media`, `app-logs`, `auditeur`, `backup-agent`, `app-portal`). MinIO remplace leur secret en place; le consommateur concerné est ensuite redémarré pour relire `.env`. `backup-writer` et `backup-pruner` ne sont pas inclus dans ce script. Les comptes root, `RESTIC_PASSWORD` et `MINIO_KMS_SECRET_KEY` sont hors périmètre (voir [`docs/adr/0003-rotation-in-place-maintenance-window.md`](docs/adr/0003-rotation-in-place-maintenance-window.md)).
 - 👤 **Moindre privilège** : un utilisateur = une politique minimale ; le root n'est utilisé que pour l'administration
 - 🚫 **Aucun accès anonyme** (`mc anonymous set none`)
 - 🧱 **Réseau Docker isolé** : seuls Nginx (et éventuellement Grafana/Prometheus/API) sont exposés ; `audit-receiver` et `minio-backup` ne publient aucun port sur l'hôte
@@ -632,7 +637,7 @@ Le portail applicatif **FastAPI** (v1.3, exposé uniquement en HTTPS sur `https:
 - La sauvegarde « hors site » est **simulée** si tout tourne sur la même machine.
 - Les certificats auto-signés ne conviennent qu'au développement.
 - Le chiffrement SSE-S3 est *forward-only* (les objets antérieurs restent en clair jusqu'à réécriture manuelle) et la clé maître `MINIO_KMS_SECRET_KEY` n'est pas rotative.
-- Le journal d'audit interne (`audit-receiver`) repose sur une livraison *best-effort*, un stockage mono-hôte (`audit-journal`) et n'est pas infalsifiable (voir [`docs/runbook.md`](docs/runbook.md)).
+- Le journal d'audit interne (`audit-receiver`) repose sur une livraison *best-effort*, un stockage mono-hôte (`audit-journal`) et n'est pas infalsifiable (voir [`docs/adr/0002-audit-trail-self-hosted-best-effort.md`](docs/adr/0002-audit-trail-self-hosted-best-effort.md)).
 - Les fonctionnalités MinIO Community évoluent (certaines fonctions de la console ont été restreintes selon les versions) : consulter les notes de version.
 
 **Pistes**
@@ -648,17 +653,17 @@ Le portail applicatif **FastAPI** (v1.3, exposé uniquement en HTTPS sur `https:
 
 | Axe | Livrable | Emplacement / statut |
 |-----|----------|----------------------|
-| **Veille technologique** | Fiche de 2 pages : état de l'art, comparaison ≥ 3 outils, avantages, limites et sources | Placeholder [`docs/veille-technologique.md`](docs/veille-technologique.md); recherche et livrable final à produire |
-| **Technique** | Dépôt Git, README, démo fonctionnelle, Docker Compose, tests de base, doc d'API (OpenAPI) | ce dépôt (privé; publication publique à faire) |
-| **Publication** | Article/tutoriel (Medium, Dev.to, LinkedIn ou blog école) + **vidéo de démo 3–5 min** | liens à ajouter ci-dessous |
-| **Branding** | Nom, logo, charte graphique minimale, bannière du dépôt, présentation d'équipe | À réaliser |
-| **Participation communautaire** | ≥ 1 contribution externe (réponse Stack Overflow, issue/PR open source, meetup, atelier) | liens à ajouter ci-dessous |
+| **Veille technologique** | Fiche de 2 pages : état de l'art, comparaison ≥ 3 outils, avantages, limites et sources | [`docs/Fiche_Veille_Technologique_MinVault_Groupe_9_Final.pdf`](docs/Fiche_Veille_Technologique_MinVault_Groupe_9_Final.pdf) |
+| **Technique** | Dépôt Git, README, démo fonctionnelle, Docker Compose, tests de base, doc d'API (OpenAPI) | [dépôt GitHub public](https://github.com/antraty/MinVault) |
+| **Publication** | Article/tutoriel et **vidéo de démo 3–5 min** | Vidéo locale disponible ; article encore en brouillon |
+| **Branding** | Nom, logo, charte graphique minimale, bannière du dépôt, présentation d'équipe | [`docs/branding/`](docs/branding/) et section Équipe ci-dessous |
+| **Participation communautaire** | Contribution externe (réponse Stack Overflow, issue/PR utile, meetup, atelier) | Réponse préparée localement, non publiée ; contribution externe à réaliser |
 
 **Liens :**
-- 🎬 Vidéo de démo (≈ 4 min, voix off française) : [`docs/video/minvault-demo.mp4`](docs/video/minvault-demo.mp4) — cluster, portail `/ui`, console MinIO, Grafana et test de sauvegarde/restauration
+- 🎬 Vidéo de démo (3 min 56 s, voix off française) : [`docs/video/minvault-demo.mp4`](docs/video/minvault-demo.mp4) — cluster, portail `/ui`, console MinIO, Grafana et test de sauvegarde/restauration
 - 🎬 Tutoriel court (1 min, voix off française) : [`docs/video/minvault-tutoriel.mp4`](docs/video/minvault-tutoriel.mp4) — le mécanisme de MinVault en résumé
 - 📝 Article/tutoriel (brouillon local, à publier) : [`docs/article-minvault.md`](docs/article-minvault.md)
-- 🤝 Contribution communautaire : à réaliser et documenter avec un lien ou une preuve vérifiable.
+- 🤝 Réponse communautaire préparée, non publiée : [`docs/contribution-communautaire.md`](docs/contribution-communautaire.md).
 
 ### Livrable minimal (50 h)
 > Cluster MinIO · Buckets sécurisés · Sauvegarde planifiée · Test de restauration
