@@ -306,9 +306,9 @@ local ou un VPN ; n’exposez pas son port S3 directement à Internet.
 ### Parcours développeur
 
 ```bash
-# Préparer manuellement l'environnement
-cp .env.example .env
-nano .env                       # Remplacer chaque valeur CHANGER_ par un secret fort
+# Préparer l'environnement sans afficher ni commiter les secrets
+make env                         # crée .env uniquement s'il n'existe pas
+make check-env                   # vérifie les noms et les placeholders
 
 # 3. Installer mc depuis la documentation officielle :
 #    https://min.io/docs/minio/linux/reference/minio-mc.html
@@ -322,6 +322,12 @@ make init
 # 6. Vérifier le déploiement complet
 make test
 ```
+
+make env ne remplace jamais un .env existant et ne révèle aucune valeur
+secrète. Si la vérification échoue, complétez uniquement les variables
+indiquées à partir de .env.example, puis relancez make check-env. Les cibles
+make up et make test refusent de continuer tant que l'environnement n'est pas
+complet.
 
 Le premier démarrage requiert `mc` sur l'hôte (commande `mc`, version récente) et Docker Compose v2.
 Les variables de `.env` configurent les conteneurs; le fichier `.env` est ignoré par Git et ne doit pas être partagé.

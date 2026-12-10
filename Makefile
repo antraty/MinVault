@@ -1,4 +1,4 @@
-.PHONY: install start stop status mirror-setup mirror mirror-run mirror-status up down init test smoke backup restore-test monitoring ci clean
+.PHONY: install start stop status mirror-setup mirror mirror-run mirror-status env check-env up down init test smoke backup restore-test monitoring ci clean
 
 COMPOSE ?= docker compose
 
@@ -14,6 +14,12 @@ stop:
 status:
 	./minvault status
 
+env:
+	./scripts/gen-env.sh
+
+check-env:
+	./scripts/check-env.sh
+
 mirror-setup:
 	./minvault mirror
 
@@ -23,7 +29,7 @@ mirror mirror-run:
 mirror-status:
 	./minvault mirror-status
 
-up:
+up: check-env
 	./scripts/gen-certs.sh
 	$(COMPOSE) up -d
 
@@ -38,7 +44,7 @@ smoke:
 	set -a; . ./.env; set +a; \
 	./scripts/smoke-test.sh
 
-test:
+test: check-env
 	./tests/run-tests.sh
 
 backup:
