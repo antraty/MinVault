@@ -3,34 +3,38 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="light">
   <title>Connexion — MinVault</title>
+  <link rel="stylesheet" href="/static/brand.css">
   <style>
-    :root { color-scheme: light; --bg:#f1f5fa; --panel:#fff; --text:#182739; --muted:#4b6076; --line:#cdd9e5; --accent:#2452b3; --focus:#305ed0; --error:#962e3b; --error-bg:#fcecef; --brand:#fe9b1a; }
-    @media (prefers-color-scheme: dark) { :root { color-scheme:dark; --bg:#101720; --panel:#161d27; --text:#e8eff7; --muted:#a8bace; --line:#344559; --accent:#96b8ff; --focus:#93beff; --error:#ffadb5; --error-bg:#3e252e; } }
+    :root { color-scheme:light; --bg:#2E1A47; --panel:#F4EFFA; --text:#5A4A72; --muted:#5A4A72; --line:#5A4A72; --accent:#6D35D9; --focus:#6D35D9; --error:#2E1A47; --error-bg:#F4EFFA; }
     * { box-sizing:border-box; }
-    body { min-height:100vh; margin:0; display:grid; place-items:center; padding:1.25rem; color:var(--text); background:var(--bg); font:1rem/1.5 system-ui,sans-serif; }
-    main { width:min(100%,27rem); padding:clamp(1.5rem,6vw,2.5rem); background:var(--panel); border:1px solid var(--line); border-radius:.8rem; box-shadow:0 12px 40px #18273912; }
-    .brand { display:flex; align-items:center; gap:.75rem; margin-bottom:1.8rem; font-size:1.2rem; font-weight:700; letter-spacing:-.03em; }
-    .mark { width:2.2rem; height:2.2rem; color:var(--brand); }
-    h1 { margin:0; font-size:1.65rem; letter-spacing:-.04em; }
-    .intro { margin:.4rem 0 1.5rem; color:var(--muted); }
-    label { display:block; margin:1rem 0 .35rem; font-size:.9rem; font-weight:650; }
-    input { display:block; width:100%; min-height:2.8rem; padding:.55rem .7rem; border:1px solid var(--line); border-radius:.4rem; background:var(--panel); color:var(--text); font:inherit; }
-    button { width:100%; min-height:2.8rem; margin-top:1.4rem; border:0; border-radius:.4rem; background:var(--accent); color:#fff; font:inherit; font-weight:700; cursor:pointer; }
-    button:hover { filter:brightness(.92); }
-    :focus-visible { outline:3px solid var(--focus); outline-offset:3px; }
-    .error { padding:.7rem .85rem; border-left:3px solid var(--error); border-radius:.3rem; background:var(--error-bg); color:var(--error); }
+    body { min-height:100vh; margin:0; display:grid; place-items:center; padding:1.25rem; color:var(--text); background:var(--bg); font:1rem/1.55 "IBM Plex Sans", "Aptos", system-ui, sans-serif; }
+    main { width:min(100%,28rem); padding:clamp(1.5rem,6vw,2.75rem); background:var(--panel); border:1px solid var(--line); }
+    .brand { display:flex; align-items:center; gap:.8rem; margin-bottom:2rem; color:#2E1A47; font-size:1.35rem; font-weight:600; letter-spacing:-.02em; }
+    .mark { display:block; flex:none; width:3rem; height:3rem; --logo-bay:#2E1A47; --logo-accent:#6D35D9; --logo-ink:#F4EFFA; }
+    .bay { fill:var(--logo-bay); }
+    .bay-accent { fill:var(--logo-accent); }
+    .detail, .detail-fill { stroke:var(--logo-ink); fill:var(--logo-ink); }
+    .detail-accent, .detail-accent-fill { stroke:#2E1A47; fill:#2E1A47; }
+    h1 { margin:0; color:#2E1A47; font-size:1.8rem; font-weight:600; letter-spacing:-.035em; }
+    .intro { margin:.55rem 0 1.6rem; color:var(--muted); }
+    label { display:block; margin:1rem 0 .35rem; font-size:.9rem; font-weight:600; }
+    input { display:block; width:100%; min-height:2.8rem; padding:.55rem .7rem; border:1px solid var(--line); background:var(--panel); color:#2E1A47; font:inherit; }
+    button { width:100%; min-height:2.8rem; margin-top:1.4rem; border:1px solid #6D35D9; background:#6D35D9; color:#F4EFFA; font:inherit; font-weight:600; cursor:pointer; }
+    button:hover { background:#2E1A47; border-color:#2E1A47; }
+    :focus-visible { outline:3px solid #6D35D9; outline-offset:3px; }
+    .error { padding:.7rem .85rem; border:1px solid #2E1A47; border-left:3px solid #2E1A47; background:#F4EFFA; color:#2E1A47; }
   </style>
 </head>
 <body>
   <main>
     <div class="brand">
-      <svg class="mark" aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 2 12 7v14l-12 7-12-7V9z M4 9l12 7 12-7 M16 16v14 M10 5.5l12 7v5"/></svg>
-      MinVault <span style="font-weight:500;color:var(--muted)">Portail</span>
+      {% include "logo-mark.svg" %}
+      <span>minvault <span style="font-weight:400;color:var(--muted)">/ portail</span></span>
     </div>
-    <h1>Se connecter</h1>
-    <p class="intro">Connectez-vous pour accéder à vos fichiers.</p>
+    <h1>Un nœud tombe.<br>Vos fichiers restent.</h1>
+    <p class="intro">Stockage S3 auto-hébergé avec MinIO, versionné et sauvegardé. Connectez-vous pour accéder à vos fichiers.</p>
     {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
     <form method="post" action="/login">
       <input type="hidden" name="next" value="{{ next }}">

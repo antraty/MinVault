@@ -1,6 +1,7 @@
 """Application FastAPI du portail MinVault."""
 
 import time
+from pathlib import Path
 from typing import Annotated
 from urllib.parse import quote, urlencode
 
@@ -17,6 +18,7 @@ from fastapi import (
     status,
 )
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, PackageLoader
 from prometheus_client import CONTENT_TYPE_LATEST
 from pydantic import BaseModel
@@ -68,6 +70,11 @@ def create_app(
         description="Portail applicatif de MinVault (v1.3).",
         version="1.3.0",
         servers=[{"url": cfg.public_url, "description": "Portail HTTPS"}],
+    )
+    app.mount(
+        "/static",
+        StaticFiles(directory=Path(__file__).resolve().parent / "static"),
+        name="static",
     )
     app.state.settings = cfg
     app.state.metrics = metrics
