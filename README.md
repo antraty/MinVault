@@ -1,5 +1,8 @@
 # 🗄️ MinVault — Stockage objet S3 auto-hébergé, sécurisé et sauvegardé
 
+<p align="center"><img src="docs/branding/banniere-minvault.png" alt="Bannière MinVault" width="100%"></p>
+<p align="center"><img src="docs/branding/logo-minvault.png" alt="Logo MinVault" width="110"></p>
+
 > **Projet L2 – Cloud** · Stockage objet compatible S3, versionnage, politiques d'accès, sauvegarde automatique et restauration testée.
 > **Technologies :** MinIO · Docker / Docker Compose · restic · rclone · Nginx · Prometheus (+ Grafana)
 
@@ -103,6 +106,8 @@ Mettre en place un stockage compatible S3 auto-hébergé avec politiques d'accè
 ---
 
 ## 4. 🏗️ Architecture
+
+![Schéma d'architecture MinVault](docs/architecture.png)
 
 ```
                          ┌──────────────────────────────┐
@@ -652,8 +657,8 @@ Le portail applicatif **FastAPI** (v1.3, exposé uniquement en HTTPS sur `https:
 **Liens :**
 - 🎬 Vidéo de démo (≈ 4 min, voix off française) : [`docs/video/minvault-demo.mp4`](docs/video/minvault-demo.mp4) — cluster, portail `/ui`, console MinIO, Grafana et test de sauvegarde/restauration
 - 🎬 Tutoriel court (1 min, voix off française) : [`docs/video/minvault-tutoriel.mp4`](docs/video/minvault-tutoriel.mp4) — le mécanisme de MinVault en résumé
-- 📝 Article : _à compléter_
-- 🤝 Contribution communautaire : _à compléter_
+- 📝 Article/tutoriel (brouillon local, à publier) : [`docs/article-minvault.md`](docs/article-minvault.md)
+- 🤝 Contribution communautaire : à réaliser et documenter avec un lien ou une preuve vérifiable.
 
 ### Livrable minimal (50 h)
 > Cluster MinIO · Buckets sécurisés · Sauvegarde planifiée · Test de restauration
@@ -662,9 +667,15 @@ Le portail applicatif **FastAPI** (v1.3, exposé uniquement en HTTPS sur `https:
 
 ## 19. 👥 Équipe, licence et références
 
-**Équipe :** _Noms, rôles et liens (GitHub/LinkedIn) à compléter._
+| Membre | Rôle | Activités |
+|---|---|---|
+| ANTRATIA | Chef de projet | Planning, coordination, suivi et échanges |
+| RAJAONARINALALA Amboaranajoro Eddie Mickael | Développeur intégral | Intégration au serveur de stockage S3, API et tests |
+| RATOVOHARISON Aroniaina Fortunat | Infrastructure / DevOps | Docker Compose, déploiement, sauvegardes et monitoring |
+| ANDRIANAVALONA Ango Valintsafidy | Sécurité | IAM, chiffrement et gestion des secrets |
+| RAJAONAH Tendrilalaina Herimino | Responsable communication / documentation | README, fiche de veille, article de blog et vidéo de démonstration |
 
-**Licence du projet :** à définir avant publication; aucune licence de dépôt n'est actuellement déclarée. MinIO est distribué sous **AGPLv3**; restic sous BSD-2 et rclone sous MIT.
+**Licence du projet :** MIT (voir [`LICENSE`](LICENSE)). Les licences des dépendances sont distinctes : vérifier leurs conditions avant redistribution.
 
 **Références**
 - MinIO — <https://min.io/docs/>
