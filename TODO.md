@@ -8,7 +8,7 @@ Cochez au fur et à mesure : `- [x]`
 ## ✅ Correctifs qualité livrés
 
 - [x] Séparer l'écriture quotidienne des sauvegardes de la rétention destructive; verrouiller les buckets miroir MinIO compatibles Object Lock.
-- [x] Mesurer le RTO pendant la restauration seule et le RPO depuis la fenêtre planifiée; restaurer les seuls fichiers témoins et planifier le test hebdomadaire.
+- [x] Mesurer le RTO pendant la restauration seule et exposer le RPO configuré (`BACKUP_RPO_SECONDS`, 86 400 s par défaut, indépendant de `BACKUP_CRON`); restaurer les seuls fichiers témoins et planifier le test hebdomadaire.
 - [x] Ajouter les tests unitaires du récepteur d'audit et de l'exporter, ainsi qu'un refus IAM inter-bucket supplémentaire.
 - [x] Épingler `mc` avec vérification SHA-256, ShellCheck/Redocly par version et digest, et uniformiser les images Python sur 3.11.
 - [x] Aligner le README, l'ADR de rotation, les noms de fichiers et les comptes de service sur l'implémentation réelle.

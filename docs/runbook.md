@@ -427,7 +427,7 @@ RPO_SECONDS: N
 RESULT: PASS
 ```
 
-Le RTO chronomètre uniquement la commande de restauration; il exclut la création des témoins, le backup complet et la comparaison. Le RPO correspond à `BACKUP_RPO_SECONDS` (86 400 secondes avec `BACKUP_CRON="0 2 * * *"`); gardez cette valeur alignée si la cadence change. Le résultat persistant comprend aussi `last_success_timestamp_seconds`, préservé lors d’un échec. Par défaut, le conteneur planifie ce test le dimanche à 03:00 (`RESTORE_TEST_CRON`), avant la rétention du dimanche à 04:00. L’exporter expose RTO/RPO et le dernier succès; Prometheus alerte sur un échec et sur plus de huit jours sans test réussi.
+Le RTO chronomètre uniquement la commande de restauration; il exclut la création des témoins, le backup complet et la comparaison. Le RPO est la constante configurée `BACKUP_RPO_SECONDS` (86 400 secondes par défaut), indépendante de `BACKUP_CRON` : ajustez-la manuellement si la cadence de sauvegarde change. Le résultat persistant comprend aussi `last_success_timestamp_seconds`, préservé lors d’un échec. Par défaut, le conteneur planifie ce test le dimanche à 03:00 (`RESTORE_TEST_CRON`), avant la rétention du dimanche à 04:00. L’exporter expose RTO/RPO et le dernier succès; Prometheus alerte sur un échec et sur plus de huit jours sans test réussi.
 
 La validation automatisée est aussi rejouée par GitHub Actions via [`.github/workflows/v06-restore.yml`](../.github/workflows/v06-restore.yml), déclenché sur push ou manuellement.
 
