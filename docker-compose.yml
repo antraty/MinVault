@@ -231,12 +231,8 @@ services:
       RCLONE_CONFIG_REMOTE_TYPE: s3
       RCLONE_CONFIG_REMOTE_PROVIDER: ${MIRROR_PROVIDER:-Minio}
       RCLONE_CONFIG_REMOTE_ENV_AUTH: "false"
-      RCLONE_CONFIG_REMOTE_ACCESS_KEY_ID: "${MIRROR_ACCESS_KEY:-\
-        ${BACKUP_MINIO_ROOT_USER:?BACKUP_MINIO_ROOT_USER doit \
-        être défini dans .env}}"
-      RCLONE_CONFIG_REMOTE_SECRET_ACCESS_KEY: "${MIRROR_SECRET_KEY:-\
-        ${BACKUP_MINIO_ROOT_PASSWORD:?BACKUP_MINIO_ROOT_PASSWORD doit \
-        être défini dans .env}}"
+      RCLONE_CONFIG_REMOTE_ACCESS_KEY_ID: ${MIRROR_ACCESS_KEY:-${BACKUP_WRITE_USER:?BACKUP_WRITE_USER doit être défini dans .env}}
+      RCLONE_CONFIG_REMOTE_SECRET_ACCESS_KEY: ${MIRROR_SECRET_KEY:-${BACKUP_WRITE_SECRET:?BACKUP_WRITE_SECRET doit être défini dans .env}}
       RCLONE_CONFIG_REMOTE_ENDPOINT: ${MIRROR_ENDPOINT-http://minio-backup:9000}
       RCLONE_CONFIG_REMOTE_REGION: ${MIRROR_REGION:-us-east-1}
       MIRROR_ENDPOINT: ${MIRROR_ENDPOINT-http://minio-backup:9000}
@@ -248,12 +244,8 @@ services:
       RESTIC_REPOSITORY: s3:http://minio-backup:9000/restic-repo
       RESTIC_PASSWORD: ${RESTIC_PASSWORD:?RESTIC_PASSWORD est requis dans .env}
       AWS_S3_FORCE_PATH_STYLE: "true"
-      AWS_ACCESS_KEY_ID: >-
-        ${BACKUP_MINIO_ROOT_USER:?BACKUP_MINIO_ROOT_USER doit être
-        défini dans .env}
-      AWS_SECRET_ACCESS_KEY: >-
-        ${BACKUP_MINIO_ROOT_PASSWORD:?BACKUP_MINIO_ROOT_PASSWORD doit
-        être défini dans .env}
+      AWS_ACCESS_KEY_ID: ${BACKUP_WRITE_USER:?BACKUP_WRITE_USER doit être défini dans .env}
+      AWS_SECRET_ACCESS_KEY: ${BACKUP_WRITE_SECRET:?BACKUP_WRITE_SECRET doit être défini dans .env}
       BACKUP_CRON: ${BACKUP_CRON:-0 2 * * *}
       RESTIC_CHECK_SUBSET: ${RESTIC_CHECK_SUBSET:-5%}
       RESTIC_KEEP_DAILY: ${RESTIC_KEEP_DAILY:-7}
@@ -262,6 +254,34 @@ services:
     volumes:
       - backup_staging:/staging
       - backup_status:/status
+      - backup_logs:/var/log/minvault
+      - backup_lock:/run/minvault
+    networks:
+      - minvault
+    security_opt:
+      - no-new-privileges:true
+
+  backup-prune:
+    build:
+      context: ./backup
+    image: minvault-backup:0.6
+    container_name: minvault-backup-prune
+    restart: unless-stopped
+    entrypoint: ["/usr/local/bin/prune-entrypoint.sh"]
+    depends_on:
+      minio-backup:
+        condition: service_healthy
+    environment:
+      RESTIC_REPOSITORY: s3:http://minio-backup:9000/restic-repo
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:?RESTIC_PASSWORD est requis dans .env}
+      AWS_S3_FORCE_PATH_STYLE: "true"
+      AWS_ACCESS_KEY_ID: ${BACKUP_PRUNE_USER:?BACKUP_PRUNE_USER doit être défini dans .env}
+      AWS_SECRET_ACCESS_KEY: ${BACKUP_PRUNE_SECRET:?BACKUP_PRUNE_SECRET doit être défini dans .env}
+      RESTIC_KEEP_DAILY: ${RESTIC_KEEP_DAILY:-7}
+      RESTIC_KEEP_WEEKLY: ${RESTIC_KEEP_WEEKLY:-4}
+      RESTIC_KEEP_MONTHLY: ${RESTIC_KEEP_MONTHLY:-6}
+      PRUNE_CRON: ${PRUNE_CRON:-0 4 * * 0}
+    volumes:
       - backup_logs:/var/log/minvault
       - backup_lock:/run/minvault
     networks:

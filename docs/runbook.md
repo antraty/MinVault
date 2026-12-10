@@ -81,6 +81,14 @@ bash tests/test_object_lock.sh
 mc --insecure retention info vault/backups-immutable
 ```
 
+### Sauvegarde quotidienne et rétention isolée
+
+Sur `minio-backup`, `backup-writer` est utilisé par le service `backup` pour les écritures restic et miroir. Sa politique autorise `ListBucket`, `GetObject`, `PutObject`, plus `DeleteObject` uniquement sur les clés de verrou restic (`restic-repo/locks/*`). Restic 0.17.3 a été vérifié en situation : sans cette suppression restreinte, il laisse ses verrous; avec elle, `backup`, `check` et les gros packs fonctionnent, tandis que `forget --prune` échoue faute de droit de suppression sur les données.
+
+Le service `backup-prune` possède l’identité distincte `backup-pruner` et exécute `forget --prune` selon `PRUNE_CRON` (dimanche 04:00 par défaut). Le bucket `restic-repo` est versionné sans Object Lock : les verrous doivent être supprimables et la rétention doit supprimer des objets. L’ILM expire les versions non courantes après 30 jours. Les miroirs `MIRROR_BUCKET_PREFIX-<bucket>` ont Object Lock Compliance et la rétention `BACKUP_RETENTION`; l’identité quotidienne ne peut pas les supprimer. Les secrets root de `minio-backup` ne sont pas transmis aux services `backup` ni `backup-prune`.
+
+MinIO refuse `mc retention set --default ...` sur un bucket préexistant sans Object Lock; `mc mb --with-lock` ne le convertit pas. Si le provisioning échoue sur un ancien bucket non verrouillé, configurez un préfixe neuf (ex. `minvault-locked`), relancez `make init`, copiez les objets courants avec `rclone copy remote:<ancien-bucket> remote:<nouveau-bucket>`, puis vérifiez les données avant de retirer l’ancien bucket. Cette copie ne migre pas l’historique des versions. Pour une cible S3 externe, l’opérateur doit créer et tester des buckets compatibles Object Lock; le projet ne configure pas leur verrouillage.
+
 ## Chiffrement au repos (v1.1)
 
 Tous les nouveaux objets écrits dans le cluster et dans `minio-backup` sont chiffrés en SSE-S3 avec la clé maître définie par `MINIO_KMS_SECRET_KEY`. Le chiffrement est appliqué par défaut au niveau de chaque bucket : un client qui n’envoie pas d’en-tête de chiffrement obtient malgré tout un objet chiffré.
@@ -275,7 +283,7 @@ La première exécution initialise le dépôt. Les exécutions suivantes sont in
 
 ## Miroir de réplication et stratégie 3-2-1 (v1.2)
 
-Le script autonome `/usr/local/bin/mirror.sh` (exécuté automatiquement à la fin de `backup.sh` et appelable à la demande) lit les buckets `MIRROR_BUCKETS` (`documents media logs` par défaut) sur Site A via le `Credential de service` `backup-agent` (alias `vault`) et les copie de façon non destructive (`rclone copy --fast-list --checksum`) vers `${MIRROR_BUCKET_PREFIX}-<bucket>` sur la cible configurée (alias `remote`). Les suppressions sur Site A ne sont jamais propagées vers le miroir.
+Le script autonome `/usr/local/bin/mirror.sh` (exécuté automatiquement à la fin de `backup.sh` et appelable à la demande) lit les buckets `MIRROR_BUCKETS` (`documents media logs` par défaut) sur Site A via le credential de service `backup-agent` (alias `vault`) et les copie de façon non destructive (`rclone copy --fast-list --checksum`) vers `${MIRROR_BUCKET_PREFIX}-<bucket>` sur la cible configurée (alias `remote`). Les buckets sont provisionnés avant le miroir; l’identité quotidienne ne peut pas les créer ni les supprimer. Les suppressions sur Site A ne sont jamais propagées vers le miroir.
 
 Pour désactiver le miroir sans toucher au dépôt `restic`, définir `MIRROR_ENDPOINT=` (valeur vide) dans `.env` : `mirror.sh` sort alors immédiatement avec le code `0` sans écrire de statut miroir.
 
@@ -284,7 +292,7 @@ Pour désactiver le miroir sans toucher au dépôt `restic`, définir `MIRROR_EN
 | Copie | Emplacement | Mécanisme | Chiffrement / Protection |
 |---|---|---|---|
 | **Copie 1 (primaire)** | Cluster Site A (`minio1..4`, erasure coding) | Écriture applicative HTTPS/TLS via Nginx | SSE-S3 (`Clé maître SSE`) + versionnage + Object Lock Compliance sur `backups-immutable` |
-| **Copie 2 (sauvegarde locale indépendante)** | Instance `minio-backup` (`restic-repo`) | `rclone sync` + `restic` incrémental quotidien | Chiffrement client `restic` (`RESTIC_PASSWORD`) + SSE-S3 `minio-backup` |
+| **Copie 2 (sauvegarde locale indépendante)** | Instance `minio-backup` (`restic-repo`) | `rclone sync` + `restic` incrémental quotidien; rétention par `backup-prune` | Chiffrement client `restic` (`RESTIC_PASSWORD`) + SSE-S3 + versionnage; sans Object Lock car restic supprime ses verrous et le pruner doit purger |
 | **Copie 3 (hors site / Site B)** | Cible S3 externe (MinIO Site B, Backblaze B2, Wasabi) | `mirror.sh` (`rclone copy` non destructif) | TLS en transit ; chiffrement à destination selon politique du fournisseur |
 
 > Si `MIRROR_ENDPOINT` reste sur `http://minio-backup:9000` (valeur par défaut locale), la copie 3 partage le même hôte que la copie 2 : configurer un site distant indépendant avant de déclarer la règle 3-2-1 satisfaite en production.

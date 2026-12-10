@@ -69,11 +69,6 @@ if ! restic snapshots >/dev/null 2>&1; then
 fi
 
 restic backup "$STAGING_DIR" --tag minvault --host minvault
-restic forget \
-  --keep-daily "${RESTIC_KEEP_DAILY:-7}" \
-  --keep-weekly "${RESTIC_KEEP_WEEKLY:-4}" \
-  --keep-monthly "${RESTIC_KEEP_MONTHLY:-6}" \
-  --prune
 restic check --read-data-subset="${RESTIC_CHECK_SUBSET:-5%}"
 
 write_status 1

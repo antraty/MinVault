@@ -87,8 +87,7 @@ failures=0
 for bucket in "${mirror_buckets[@]}"; do
   mirror_bucket="${MIRROR_BUCKET_PREFIX}-${bucket}"
   printf 'Copie rclone du bucket %s vers le miroir %s\n' "$bucket" "$mirror_bucket"
-  if rclone mkdir "remote:$mirror_bucket" && \
-     rclone copy "vault:$bucket" "remote:$mirror_bucket" --fast-list --checksum --stats=10s; then
+  if rclone copy "vault:$bucket" "remote:$mirror_bucket" --fast-list --checksum --stats=10s; then
     printf 'Miroir réussi pour le bucket %s\n' "$bucket"
   else
     printf 'Erreur: échec du miroir pour le bucket %s\n' "$bucket" >&2

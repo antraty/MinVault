@@ -89,7 +89,7 @@ Mettre en place un stockage compatible S3 auto-hébergé avec politiques d'accè
 ### Sauvegarde et restauration
 - ✅ **Sauvegarde planifiée** (cron/systemd timer) avec **restic** (chiffrée, dédupliquée, incrémentale)
 - ✅ **rclone** pour la synchronisation vers un second site/stockage (autre MinIO, disque, cloud)
-- ✅ **Politique de rétention** (`--keep-daily 7 --keep-weekly 4 --keep-monthly 6`)
+- ✅ **Politique de rétention isolée** (`backup-prune`, `--keep-daily 7 --keep-weekly 4 --keep-monthly 6`)
 - ✅ **Vérification d'intégrité** (`restic check`)
 - ✅ **Test de restauration automatisé** avec comparaison de checksums, mesures RTO/RPO et statut PASS/FAIL persistant
 
@@ -515,9 +515,15 @@ scrape_configs:
 - 🚫 **Aucun accès anonyme** (`mc anonymous set none`)
 - 🧱 **Réseau Docker isolé** : seuls Nginx (et éventuellement Grafana/Prometheus/API) sont exposés ; `audit-receiver` et `minio-backup` ne publient aucun port sur l'hôte
 - 🧾 **Journal d'audit interne (v1.1)** : le service `audit-receiver` collecte les webhooks S3 du cluster et de `minio-backup` dans `/var/log/audit/events.ndjson` (volume `audit-journal`, rotation quotidienne gzip, rétention 90 jours, plafond 1 GiB). Consultation via `docker compose exec audit-receiver tail -n 50 /var/log/audit/events.ndjson`. Limites assumées : livraison best-effort, stockage mono-hôte, journal non infalsifiable ([`docs/adr/0002-audit-trail-self-hosted-best-effort.md`](docs/adr/0002-audit-trail-self-hosted-best-effort.md))
-- 🧊 **Immuabilité** des sauvegardes via Object Lock en mode Compliance sur `backups-immutable`
+- 🧊 **Immuabilité** : Object Lock Compliance et versionnage sur `backups-immutable` (Site A) et les buckets miroir MinIO créés avec `--with-lock`; les identifiants de sauvegarde quotidienne ne peuvent purger ni le dépôt ni les versions miroir
 - 🧪 **Images figées** par digest et analyse de vulnérabilités (Trivy)
 - 📏 **Limitation de débit / taille** configurée dans Nginx
+
+### Portée réelle de l’immuabilité
+
+Sur `minio-backup`, le compte `backup-writer` écrit le dépôt restic et les miroirs. Restic 0.17.3 a été testé avec les permissions S3 `ListBucket`, `GetObject`, `PutObject` et `DeleteObject` limité à `restic-repo/.../locks/*` : il peut sauvegarder et vérifier, mais ne peut pas purger les snapshots. La rétention `forget --prune` tourne séparément dans `backup-prune`, avec `backup-pruner`, seul compte de service de sauvegarde disposant de `DeleteObject` sur le dépôt. Le bucket `restic-repo` est versionné mais sans Object Lock : restic doit supprimer ses verrous et le processus de rétention doit supprimer des objets. Les anciennes versions y sont expirées après 30 jours par ILM.
+
+Les buckets miroir `MIRROR_BUCKET_PREFIX-<bucket>` sont créés avec Object Lock Compliance et la rétention `BACKUP_RETENTION` (30 jours par défaut); les écritures successives créent des versions protégées. MinIO refuse l’activation d’Object Lock sur un bucket préexistant sans verrouillage. Si `make init` signale cette situation, choisissez un préfixe neuf, exécutez `make init`, puis copiez les objets courants depuis les anciens buckets avec `rclone copy` et vérifiez-les avant de retirer l’ancien stockage. Cette copie ne reconstitue pas l’historique des versions. Pour une cible S3 externe, la création/verrouillage des buckets et leur politique de rétention restent à la charge de l’opérateur; le projet ne promet pas d’Object Lock externe sans vérification.
 
 ---
 
