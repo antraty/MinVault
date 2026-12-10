@@ -76,7 +76,7 @@ wait_for_minio_endpoint() {
   until curl --insecure --silent --fail \
     "${MINIO_ENDPOINT}/minio/health/cluster" >/dev/null 2>&1; do
     if (( SECONDS >= deadline )); then
-      printf 'Erreur: MinIO n’est pas prêt après 120 s (%s)\n' \
+      printf 'Erreur: MinIO pas prêt après 120 s (%s)\n' \
         "$MINIO_ENDPOINT" >&2
       exit 1
     fi
@@ -241,7 +241,7 @@ for bucket in "${backup_buckets[@]}"; do
   mc_backup anonymous set none "backup/$bucket" >/dev/null
   if [[ " ${backup_mirror_buckets[*]} " == *" $bucket "* ]]; then
     if ! mc_backup retention set --default compliance "${BACKUP_RETENTION:-30d}" "backup/$bucket"; then
-      printf 'Erreur : %s existe sans Object Lock ; MinIO ne permet pas de l’activer après création. Choisissez un nouveau MIRROR_BUCKET_PREFIX et migrez les données avant de retirer l’ancien bucket.\n' "$bucket" >&2
+      printf 'Erreur : %s existe sans Object Lock ; MinIO ne peut pas activer Object Lock après création. Choisir un nouveau MIRROR_BUCKET_PREFIX et migrer les données avant de retirer le bucket existant.\n' "$bucket" >&2
       exit 1
     fi
   fi

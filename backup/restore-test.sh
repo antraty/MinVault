@@ -118,7 +118,7 @@ RESULT="PASS"
 
 if rclone --config "$TEST_RCLONE_CONFIG" lsf \
   "remote:${MIRROR_BUCKET_PREFIX:-minvault}-documents" --recursive |
-  grep -Fq "$PREFIX/"; then
+  grep -F "$PREFIX/" >/dev/null; then
   printf 'Erreur: les témoins du test sont présents dans le miroir.\n' >&2
   RESULT="FAIL"
   exit 1

@@ -1,4 +1,4 @@
-FROM python:3.12-alpine
+FROM python:3.11-alpine@sha256:a10f809ab1427854290907316e1b8a76e4e2ab781cbf1138f42cdeb70f4c665c
 
 RUN addgroup -g 1000 audit \
     && adduser -D -H -u 1000 -G audit audit \

@@ -31,6 +31,7 @@ cleanup() {
   set +e
   if (( rotation_pending == 1 || consumer_refresh == 1 )); then
     # Relire le fichier atomiquement remplacé couvre aussi un signal juste après mv.
+    # shellcheck disable=SC1090
     old_secret="$(source "$ENV_FILE"; printf '%s' "${!secret_var}")"
     export "${secret_var}=${old_secret}"
   fi
