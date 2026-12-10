@@ -13,9 +13,9 @@ jobs:
   static:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.11"
 
@@ -23,8 +23,7 @@ jobs:
         run: |
           files="$(find backup minio scripts tests \
             -type f -name '*.sh' -printf '/mnt/%p ')"
-          shellcheck_image="koalaman/shellcheck:v0.12.0@sha256:"\
-            "58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149"
+          shellcheck_image="koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149"
           docker run --rm -v "$PWD:/mnt" \
             "$shellcheck_image" -S warning $files
 
@@ -43,36 +42,12 @@ jobs:
 
       - name: Compose config
         run: |
-          cat > .env <<'EOF'
-          MINIO_ROOT_USER=minvault-admin
-          MINIO_ROOT_PASSWORD=minvault-root-password-123
-          BACKUP_MINIO_ROOT_USER=backup-admin
-          BACKUP_MINIO_ROOT_PASSWORD=backup-root-password-123
-          RESTIC_PASSWORD=restic-password-123
-          BACKUP_AGENT_SECRET=backup-agent-password-123
-          BACKUP_WRITE_USER=backup-writer
-          BACKUP_WRITE_SECRET=backup-writer-password-123
-          BACKUP_PRUNE_USER=backup-pruner
-          BACKUP_PRUNE_SECRET=backup-pruner-password-123
-          APP_DOCS_SECRET=app-docs-password-123
-          APP_MEDIA_SECRET=app-media-password-123
-          APP_LOGS_SECRET=app-logs-password-123
-          AUDITOR_SECRET=auditor-password-123
-          APP_PORTAL_SECRET=app-portal-password-123
-          PORTAL_USER=portal
-          PORTAL_PASSWORD=portal-password-123
-          PORTAL_PUBLIC_S3_ENDPOINT=https://s3.localhost:8443
-          GRAFANA_ADMIN_PASSWORD=grafana-password-123
-          EOF
-          echo \
-            "MINIO_KMS_SECRET_KEY=minvault-sse:$(openssl rand -base64 32)" \
-            >> .env
+          ./scripts/ci-env.sh
           docker compose config -q
 
       - name: OpenAPI lint
         run: |
-          redocly_image="redocly/cli:2.89.0@sha256:"\
-            "21bfe44bfeca9bde8eb099314e1ee19a7fd6ee7668248763344c893fb4127c6a"
+          redocly_image="redocly/cli:2.89.0@sha256:21bfe44bfeca9bde8eb099314e1ee19a7fd6ee7668248763344c893fb4127c6a"
           docker run --rm -v "$PWD:/work" "$redocly_image" \
             lint /work/api/openapi.yaml /work/docs/openapi-s3.yaml
 
@@ -86,9 +61,9 @@ jobs:
   portal-unit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.11"
 

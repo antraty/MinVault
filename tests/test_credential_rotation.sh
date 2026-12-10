@@ -125,7 +125,10 @@ target_bucket_for_account() {
 }
 
 wait_for_backup_container() {
-  local deadline=$((SECONDS + 30))
+  # The backup consumer is force-recreated after its credential rotation. Its
+  # image may be unpacked and its cron process started on a busy CI runner;
+  # wait for the actual exec seam instead of assuming a 30-second startup.
+  local deadline=$((SECONDS + 120))
   while (( SECONDS < deadline )); do
     if docker compose exec -T backup true >/dev/null 2>&1; then
       return 0
@@ -221,7 +224,7 @@ test_account() {
   # 5. For backup-agent, run one full backup cycle from the recreated backup container.
   if [[ "$account" == "backup-agent" ]]; then
     if ! wait_for_backup_container; then
-      ACCOUNT_FAIL_REASON="step 5: recreated backup container did not become ready within 30 s"
+      ACCOUNT_FAIL_REASON="step 5: recreated backup container did not become ready within 120 s"
       return 1
     fi
     backup_cid="$(docker compose ps -q backup 2>/dev/null || true)"

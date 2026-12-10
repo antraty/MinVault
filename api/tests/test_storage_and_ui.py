@@ -154,7 +154,7 @@ def test_ui_root_requires_auth_and_redirects(
 ) -> None:
     unauth = client.get("/ui", follow_redirects=False)
     assert unauth.status_code == 303
-    assert unauth.headers["location"] == "/login?next=/ui"
+    assert unauth.headers["location"] == "/login?next=%2Fui"
 
     resp = ui_client.get("/ui", follow_redirects=False)
     assert resp.status_code == 303

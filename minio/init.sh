@@ -144,6 +144,24 @@ attach_policy_user() {
   "${MC[@]}" admin policy attach "$MINIO_ALIAS" "$policy_name" --user "$access_key"
 }
 
+attach_policy_group() {
+  local policy_name="$1"
+  local group="$2"
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    if "${MC[@]}" admin policy attach "$MINIO_ALIAS" "$policy_name" \
+      --group "$group"; then
+      return 0
+    fi
+    if (( attempt < 5 )); then
+      sleep 2
+    fi
+  done
+  printf 'Erreur: impossible d\x27attacher %s au groupe %s après 5 tentatives\n' \
+    "$policy_name" "$group" >&2
+  return 1
+}
+
 ensure_policy rw-documents rw-documents.json
 ensure_policy rw-media rw-media.json
 ensure_policy write-logs write-logs.json
@@ -298,7 +316,7 @@ for account in "${account_names[@]}"; do
   policies_ref="GROUP_${group}_POLICIES"
   read -r -a policies <<< "${!policies_ref}"
   for policy in "${policies[@]}"; do
-    "${MC[@]}" admin policy attach "$MINIO_ALIAS" "$policy" --group "$group"
+    attach_policy_group "$policy" "$group"
   done
 done
 
