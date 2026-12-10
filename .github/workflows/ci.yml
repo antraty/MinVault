@@ -47,8 +47,7 @@ jobs:
 
       - name: OpenAPI lint
         run: |
-          redocly_image="redocly/cli:2.89.0@sha256:"\
-            "21bfe44bfeca9bde8eb099314e1ee19a7fd6ee7668248763344c893fb4127c6a"
+          redocly_image="redocly/cli:2.89.0@sha256:21bfe44bfeca9bde8eb099314e1ee19a7fd6ee7668248763344c893fb4127c6a"
           docker run --rm -v "$PWD:/work" "$redocly_image" \
             lint /work/api/openapi.yaml /work/docs/openapi-s3.yaml
 
