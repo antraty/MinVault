@@ -13,9 +13,9 @@ MC_FLAGS=()
 [[ "$MC_INSECURE" == "1" ]] && MC_FLAGS+=(--insecure)
 
 mc_setup_aliases() {
-  mc "${MC_FLAGS[@]}" alias set vault "$MINIO_ENDPOINT" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
-  mc "${MC_FLAGS[@]}" alias set docs-user "$MINIO_ENDPOINT" app-docs "$APP_DOCS_SECRET" >/dev/null
-  mc "${MC_FLAGS[@]}" alias set media-user "$MINIO_ENDPOINT" app-media "$APP_MEDIA_SECRET" >/dev/null
+  printf "%s\n%s\n" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" | mc "${MC_FLAGS[@]}" alias set vault "$MINIO_ENDPOINT" >/dev/null
+  printf "%s\n%s\n" app-docs "$APP_DOCS_SECRET" | mc "${MC_FLAGS[@]}" alias set docs-user "$MINIO_ENDPOINT" >/dev/null
+  printf "%s\n%s\n" app-media "$APP_MEDIA_SECRET" | mc "${MC_FLAGS[@]}" alias set media-user "$MINIO_ENDPOINT" >/dev/null
 }
 
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }

@@ -90,8 +90,7 @@ backup_mc() {
     --env BACKUP_MINIO_ROOT_PASSWORD \
     --volume "${binary}:/usr/local/bin/mc:ro" \
     "$BACKUP_MC_IMAGE" sh -c '
-      mc alias set backup "$MINIO_BACKUP_ENDPOINT" \
-        "$BACKUP_MINIO_ROOT_USER" "$BACKUP_MINIO_ROOT_PASSWORD" >/dev/null &&
+      printf "%s\n%s\n" "$BACKUP_MINIO_ROOT_USER" "$BACKUP_MINIO_ROOT_PASSWORD" | mc alias set backup "$MINIO_BACKUP_ENDPOINT" >/dev/null &&
       exec mc "$@"
     ' -- "$@"
 }
@@ -175,7 +174,7 @@ assert_events_persisted() {
 }
 
 # 1. Écriture de l'objet témoin sur le cluster principal (app-docs).
-"${MC[@]}" alias set primary "$MINIO_ENDPOINT" app-docs "$APP_DOCS_SECRET" >/dev/null
+printf "%s\n%s\n" app-docs "$APP_DOCS_SECRET" | "${MC[@]}" alias set primary "$MINIO_ENDPOINT" >/dev/null
 printf '%s\n' "$PRIMARY_CONTENT" >"$TMP_DIR/primary.txt"
 "${MC[@]}" cp "$TMP_DIR/primary.txt" "primary/documents/$PRIMARY_OBJ" >/dev/null
 

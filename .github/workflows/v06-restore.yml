@@ -17,24 +17,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install MinIO client
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Authenticate against the GitHub API: unauthenticated calls from
-          # shared runner IPs hit the 60 req/h limit, which left MC_URL empty.
-          RELEASE_TAG="$(curl --fail --silent --show-error --retry 3 \
-            --retry-all-errors \
-            --header "Authorization: Bearer ${GH_TOKEN}" \
-            --header "Accept: application/vnd.github+json" \
-            https://api.github.com/repos/minio/mc/releases/latest \
-            | jq -er '.tag_name')"
-          MC_BASE="https://github.com/minio/mc/releases/download"
-          MC_URL="${MC_BASE}/${RELEASE_TAG}/mc.linux-amd64.${RELEASE_TAG}"
-          curl --fail --silent --show-error --location --retry 3 \
-            --retry-all-errors \
-            --output /tmp/mc "$MC_URL"
-          chmod +x /tmp/mc
-          sudo mv /tmp/mc /usr/local/bin/mc
+        run: ./scripts/install-mc.sh
 
       - name: Prepare test environment
         run: |
@@ -45,6 +28,10 @@ jobs:
           BACKUP_MINIO_ROOT_PASSWORD=backup-root-password-123
           RESTIC_PASSWORD=restic-password-123
           BACKUP_AGENT_SECRET=backup-agent-password-123
+          BACKUP_WRITE_USER=backup-writer
+          BACKUP_WRITE_SECRET=backup-writer-password-123
+          BACKUP_PRUNE_USER=backup-pruner
+          BACKUP_PRUNE_SECRET=backup-pruner-password-123
           APP_DOCS_SECRET=app-docs-password-123
           APP_MEDIA_SECRET=app-media-password-123
           APP_LOGS_SECRET=app-logs-password-123

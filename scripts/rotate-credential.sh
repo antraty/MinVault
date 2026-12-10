@@ -12,6 +12,10 @@ ENV_FILE="${ENV_FILE:-${ROOT_DIR}/.env}"
 ENV_TMP="${ENV_FILE}.tmp"
 LOCK_FILE="/tmp/minvault-rotate.lock"
 LOCK_ACQUIRED=0
+rotation_pending=0
+consumer_refresh=0
+consumer_service=""
+old_secret=""
 
 # shellcheck source=SCRIPTDIR/../minio/service-accounts.sh
 source "${ROOT_DIR}/minio/service-accounts.sh"
@@ -22,12 +26,34 @@ usage() {
 }
 
 cleanup() {
+  local status=$?
+  trap - EXIT
+  set +e
+  if (( rotation_pending == 1 || consumer_refresh == 1 )); then
+    # Relire le fichier atomiquement remplacé couvre aussi un signal juste après mv.
+    # shellcheck disable=SC1090
+    old_secret="$(source "$ENV_FILE"; printf '%s' "${!secret_var}")"
+    export "${secret_var}=${old_secret}"
+  fi
+  if (( rotation_pending == 1 )); then
+    if ! printf "%s\n%s\n" "$account" "$old_secret" | "${MC[@]}" admin user add "$MINIO_ALIAS" >/dev/null; then
+      printf 'Erreur critique: restauration du secret précédent impossible pour %s.\n' "$account" >&2
+      status=1
+    fi
+  fi
+  if (( consumer_refresh == 1 )); then
+    # .env reste la source de vérité, même après une erreur ou un signal.
+    if ! docker compose --env-file "$ENV_FILE" up -d --no-deps --force-recreate "$consumer_service"; then
+      printf 'Erreur: redémarrage du consommateur %s impossible.\n' "$consumer_service" >&2
+      status=1
+    fi
+  fi
   rm -f "$ENV_TMP"
   if (( LOCK_ACQUIRED == 1 )); then
-    rm -f "$LOCK_FILE"
     flock -u 9 2>/dev/null || true
     exec 9>&- 2>/dev/null || true
   fi
+  exit "$status"
 }
 
 trap cleanup EXIT
@@ -65,7 +91,7 @@ update_env_file() {
     umask 077
     : >"$tmp_file"
   )
-  chmod --reference="$env_file" "$tmp_file" 2>/dev/null || chmod 600 "$tmp_file"
+  chmod 600 "$tmp_file"
 
   while IFS= read -r line || [[ -n "$line" ]]; do
     if [[ "$line" == "${key}="* ]]; then
@@ -169,7 +195,7 @@ if [[ "$MC_INSECURE" == "1" ]]; then
   MC+=(--insecure)
 fi
 
-if ! "${MC[@]}" alias set "$MINIO_ALIAS" "$MINIO_ENDPOINT" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null; then
+if ! printf "%s\n%s\n" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" | "${MC[@]}" alias set "$MINIO_ALIAS" "$MINIO_ENDPOINT" >/dev/null; then
   printf 'Erreur: impossible de configurer alias mc %s (%s).\n' "$MINIO_ALIAS" "$MINIO_ENDPOINT" >&2
   exit 1
 fi
@@ -182,71 +208,27 @@ case "$account" in
   app-portal) consumer_service="api" ;;
 esac
 
-if [[ -n "$consumer_service" ]]; then
-  if [[ -n "$(docker compose ps -q "$consumer_service" 2>/dev/null || true)" ]]; then
-    printf 'Arrêt du conteneur %s avant rotation...\n' "$consumer_service"
-    if ! docker compose stop "$consumer_service" >/dev/null; then
-      printf 'Erreur: échec de arrêt du conteneur %s.\n' "$consumer_service" >&2
-      exit 1
-    fi
-  fi
+old_secret="${!secret_var}"
+"${MC[@]}" admin user info "$MINIO_ALIAS" "$account" >/dev/null
+if [[ -n "$consumer_service" ]] && [[ -n "$(docker compose ps --status running -q "$consumer_service")" ]]; then
+  consumer_refresh=1
 fi
 
-# MinIO ne permet pas de modifier le secret en place : supprimer puis recréer
-# le compte, puis réappliquer politiques et appartenance aux groupes.
-# .env n'est réécrit qu'après réussite de toutes les commandes mc admin ;
-# en cas d'échec MinIO, .env conserve son contenu initial.
-if "${MC[@]}" admin user info "$MINIO_ALIAS" "$account" >/dev/null 2>&1; then
-  if ! "${MC[@]}" admin user remove "$MINIO_ALIAS" "$account" >/dev/null; then
-    printf 'Erreur: échec de suppression du compte %s dans MinIO; .env conservé intact.\n' "$account" >&2
-    exit 1
-  fi
-fi
-
-if ! "${MC[@]}" admin user add "$MINIO_ALIAS" "$account" "$new_secret" >/dev/null; then
-  printf 'Erreur: échec de création du compte %s dans MinIO (mc admin user add); .env conservé intact.\n' "$account" >&2
-  exit 1
-fi
-
-read -r -a policies <<< "$policies_str"
-for policy in "${policies[@]}"; do
-  if ! "${MC[@]}" admin policy attach "$MINIO_ALIAS" "$policy" --user "$account" >/dev/null; then
-    printf 'Erreur: échec attachement de la politique %s à %s; .env conservé intact.\n' "$policy" "$account" >&2
-    exit 1
-  fi
-done
-
-if [[ -n "$group" ]]; then
-  if ! "${MC[@]}" admin group add "$MINIO_ALIAS" "$group" "$account" >/dev/null; then
-    printf 'Erreur: échec ajout de %s au groupe %s; .env conservé intact.\n' "$account" "$group" >&2
-    exit 1
-  fi
-  group_policies_ref="GROUP_${group}_POLICIES"
-  if [[ -n "${!group_policies_ref:-}" ]]; then
-    read -r -a group_policies <<< "${!group_policies_ref}"
-    for policy in "${group_policies[@]}"; do
-      if ! "${MC[@]}" admin policy attach "$MINIO_ALIAS" "$policy" --group "$group" >/dev/null; then
-        printf 'Erreur: échec attachement de la politique %s au groupe %s; .env conservé intact.\n' "$policy" "$group" >&2
-        exit 1
-      fi
-    done
-  fi
-fi
+# user add met à jour le secret en place et conserve politiques et groupes.
+# Préparer le rollback avant l'appel : une coupure réseau peut masquer son succès.
+rotation_pending=1
+printf "%s\n%s\n" "$account" "$new_secret" | "${MC[@]}" admin user add "$MINIO_ALIAS" >/dev/null
 
 update_env_file "$ENV_FILE" "$secret_var" "$new_secret"
+rotation_pending=0
 
 # Aligner l'environnement du shell courant sur .env : sans cela, une valeur
 # héritée du parent (ex. $GITHUB_ENV) primerait sur .env lors du compose up.
 export "${secret_var}=${new_secret}"
 
-if [[ -n "$consumer_service" ]]; then
-  printf 'Recréation du conteneur %s pour charger le nouveau secret...\n' "$consumer_service"
-  if ! env "${secret_var}=${new_secret}" \
-    docker compose --env-file "${ROOT_DIR}/.env" \
-    up -d --no-deps --force-recreate "$consumer_service"; then
-    printf 'Erreur: échec de recréation du conteneur %s.\n' "$consumer_service" >&2
-    exit 1
-  fi
+if (( consumer_refresh == 1 )); then
+  docker compose --env-file "$ENV_FILE" up -d --no-deps --force-recreate "$consumer_service"
+  consumer_refresh=0
 fi
 
 printf 'Rotation réussie pour le compte %s (%s mis à jour dans .env).\n' "$account" "$secret_var"

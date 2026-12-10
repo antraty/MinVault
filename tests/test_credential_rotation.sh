@@ -166,7 +166,7 @@ test_account() {
   new_alias="rot-test-${account}-new"
 
   # 1. Authorized S3 operation with current secret must succeed.
-  if ! output="$("${MC[@]}" alias set "$old_alias" "$MINIO_ENDPOINT" "$account" "$old_secret" 2>&1)"; then
+  if ! output="$(printf "%s\n%s\n" "$account" "$old_secret" | "${MC[@]}" alias set "$old_alias" "$MINIO_ENDPOINT" 2>&1)"; then
     ACCOUNT_FAIL_REASON="step 1 (current secret alias set): $(single_line "$output")"
     return 1
   fi
@@ -209,7 +209,7 @@ test_account() {
   # Keep the caller environment in sync with .env so later docker compose
   # calls cannot re-inject the previous secret from the inherited environment.
   export "${secret_var}=${new_secret}"
-  if ! output="$("${MC[@]}" alias set "$new_alias" "$MINIO_ENDPOINT" "$account" "$new_secret" 2>&1)"; then
+  if ! output="$(printf "%s\n%s\n" "$account" "$new_secret" | "${MC[@]}" alias set "$new_alias" "$MINIO_ENDPOINT" 2>&1)"; then
     ACCOUNT_FAIL_REASON="step 4 (new secret alias set): $(single_line "$output")"
     return 1
   fi

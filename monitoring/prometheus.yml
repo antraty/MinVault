@@ -8,6 +8,11 @@ global:
 rule_files:
   - /etc/prometheus/alerts.yml
 
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
 scrape_configs:
   - job_name: minio
     metrics_path: /minio/v2/metrics/cluster
@@ -40,3 +45,14 @@ scrape_configs:
           - api:8000
         labels:
           service: portal
+
+  - job_name: minio-backup
+    metrics_path: /minio/v2/metrics/cluster
+    static_configs:
+      - targets: ["minio-backup:9000"]
+
+  # Cette cible est UP uniquement lorsque le profil site-b est actif.
+  - job_name: minio-site-b
+    metrics_path: /minio/v2/metrics/cluster
+    static_configs:
+      - targets: ["minio-site-b:9000"]

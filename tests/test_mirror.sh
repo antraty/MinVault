@@ -92,8 +92,7 @@ if [[ "$MC_INSECURE" == "1" ]]; then
   MC+=(--insecure)
 fi
 
-"${MC[@]}" alias set vault "$MINIO_ENDPOINT" \
-  "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
+printf "%s\n%s\n" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" | "${MC[@]}" alias set vault "$MINIO_ENDPOINT" >/dev/null
 
 site_b_mc() {
   local binary
@@ -108,8 +107,7 @@ site_b_mc() {
     --env SITE_B_PASSWORD \
     --volume "${binary}:/usr/local/bin/mc:ro" \
     "$BACKUP_MC_IMAGE" sh -c '
-      mc alias set siteb "$SITE_B_ENDPOINT" \
-        "$SITE_B_USER" "$SITE_B_PASSWORD" >/dev/null &&
+      printf "%s\n%s\n" "$SITE_B_USER" "$SITE_B_PASSWORD" | mc alias set siteb "$SITE_B_ENDPOINT" >/dev/null &&
       exec mc "$@"
     ' -- "$@"
 }
@@ -130,8 +128,7 @@ site_a_nodes_can_read() {
       bucket="$1"
       object="$2"
       for node in minio1 minio2 minio3 minio4; do
-        mc alias set node "http://$node:9000" \
-          "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null &&
+        printf "%s\n%s\n" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" | mc alias set node "http://$node:9000" >/dev/null &&
         mc cat "node/$bucket/$object" >/tmp/minvault-actual.txt || exit 1
         cmp -s /tmp/minvault-expected.txt /tmp/minvault-actual.txt || exit 1
       done

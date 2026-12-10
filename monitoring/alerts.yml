@@ -16,8 +16,8 @@ groups:
       - alert: MinIOClusterCapacityLow
         expr: |
           (
-            min(minio_cluster_capacity_usable_free_bytes)
-            / min(minio_cluster_capacity_usable_total_bytes)
+            min by (job) (minio_cluster_capacity_usable_free_bytes)
+            / min by (job) (minio_cluster_capacity_usable_total_bytes)
           ) < 0.20
         for: 10m
         labels:
@@ -27,6 +27,14 @@ groups:
           description: >-
             Il reste moins de 20 % de capacité utilisable dans le cluster
             MinIO.
+
+      - alert: MinIOBackupExporterSilent
+        expr: up{job="backup"} == 0 or absent(minvault_backup_timestamp_seconds)
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No backup metric reporting"
 
       - alert: MinIOBackupFailed
         expr: minvault_backup_success == 0
@@ -38,7 +46,7 @@ groups:
           description: "Le dernier run de sauvegarde indique success=0."
 
       - alert: MinIOBackupStale
-        expr: time() - minvault_backup_timestamp_seconds > 93600
+        expr: time() - minvault_backup_last_success_timestamp_seconds > 93600 or absent(minvault_backup_last_success_timestamp_seconds)
         for: 10m
         labels:
           severity: warning
@@ -47,6 +55,26 @@ groups:
           description: >-
             Aucune sauvegarde réussie n’a été enregistrée depuis plus de
             26 heures.
+
+      - alert: MinVaultRestoreTestFailed
+        expr: minvault_restore_test_success == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Le dernier test de restauration MinVault a échoué"
+          description: "Le dernier test de restauration ne s’est pas terminé avec succès."
+
+      - alert: MinVaultRestoreTestStale
+        expr: time() - minvault_restore_test_last_success_timestamp_seconds > 691200 or absent(minvault_restore_test_last_success_timestamp_seconds)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Test de restauration MinVault trop ancien"
+          description: >-
+            Aucun test de restauration réussi n’a été enregistré depuis plus de
+            8 jours.
 
       - alert: AuditJournalNearCap
         expr: audit_journal_bytes > 900000000

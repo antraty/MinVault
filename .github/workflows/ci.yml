@@ -15,16 +15,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
       - name: ShellCheck
         run: |
           files="$(find backup minio scripts tests \
             -type f -name '*.sh' -printf '/mnt/%p ')"
-          docker run --rm -v "$PWD:/mnt" koalaman/shellcheck:stable \
-            -S warning $files
+          shellcheck_image="koalaman/shellcheck:v0.12.0@sha256:"\
+            "58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149"
+          docker run --rm -v "$PWD:/mnt" \
+            "$shellcheck_image" -S warning $files
 
       - name: yamllint
         run: |
-          python3 -m pip install --disable-pip-version-check yamllint
+          python -m pip install --disable-pip-version-check yamllint
           yamllint -d relaxed docker-compose.yml monitoring .github/workflows
 
       - name: Hadolint
@@ -44,6 +50,10 @@ jobs:
           BACKUP_MINIO_ROOT_PASSWORD=backup-root-password-123
           RESTIC_PASSWORD=restic-password-123
           BACKUP_AGENT_SECRET=backup-agent-password-123
+          BACKUP_WRITE_USER=backup-writer
+          BACKUP_WRITE_SECRET=backup-writer-password-123
+          BACKUP_PRUNE_USER=backup-pruner
+          BACKUP_PRUNE_SECRET=backup-pruner-password-123
           APP_DOCS_SECRET=app-docs-password-123
           APP_MEDIA_SECRET=app-media-password-123
           APP_LOGS_SECRET=app-logs-password-123
@@ -61,12 +71,17 @@ jobs:
 
       - name: OpenAPI lint
         run: |
-          docker run --rm -v "$PWD:/work" redocly/cli:latest \
+          redocly_image="redocly/cli:2.89.0@sha256:"\
+            "21bfe44bfeca9bde8eb099314e1ee19a7fd6ee7668248763344c893fb4127c6a"
+          docker run --rm -v "$PWD:/work" "$redocly_image" \
             lint /work/api/openapi.yaml /work/docs/openapi-s3.yaml
 
       - name: Local script and JSON checks
         run: |
           make ci
+
+      - name: Audit and backup exporter unit tests
+        run: python -m unittest discover -s tests -p 'test_*.py'
 
   portal-unit:
     runs-on: ubuntu-latest

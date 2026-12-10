@@ -17,6 +17,8 @@ MC_INSECURE="${MC_INSECURE:-1}"
 required_vars=(
   MINIO_ROOT_USER MINIO_ROOT_PASSWORD
   BACKUP_MINIO_ROOT_USER BACKUP_MINIO_ROOT_PASSWORD
+  BACKUP_WRITE_USER BACKUP_WRITE_SECRET
+  BACKUP_PRUNE_USER BACKUP_PRUNE_SECRET
 )
 for account in "${account_names[@]}"; do
   secret_ref="ACCOUNT_${account//-/_}_SECRET_VAR"
@@ -74,7 +76,7 @@ wait_for_minio_endpoint() {
   until curl --insecure --silent --fail \
     "${MINIO_ENDPOINT}/minio/health/cluster" >/dev/null 2>&1; do
     if (( SECONDS >= deadline )); then
-      printf 'Erreur: MinIO n’est pas prêt après 120 s (%s)\n' \
+      printf 'Erreur: MinIO pas prêt après 120 s (%s)\n' \
         "$MINIO_ENDPOINT" >&2
       exit 1
     fi
@@ -83,16 +85,19 @@ wait_for_minio_endpoint() {
 }
 
 wait_for_minio_endpoint
-"${MC[@]}" alias set "$MINIO_ALIAS" "$MINIO_ENDPOINT" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
+printf "%s\n%s\n" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" | "${MC[@]}" alias set "$MINIO_ALIAS" "$MINIO_ENDPOINT" >/dev/null
 
 ensure_policy() {
   local policy_name="$1"
   local policy_file="$2"
-  if ! "${MC[@]}" admin policy info "$MINIO_ALIAS" "$policy_name" >/dev/null 2>&1; then
+  local current desired
+  desired="$(jq -Sc 'walk(if type == "array" then sort else . end)' "$POLICY_DIR/$policy_file")"
+  current="$("${MC[@]}" admin policy info --json "$MINIO_ALIAS" "$policy_name" 2>/dev/null | jq -Sc '.policyInfo.Policy | walk(if type == "array" then sort else . end)')" || current=""
+  if [[ "$current" != "$desired" ]]; then
     "${MC[@]}" admin policy create "$MINIO_ALIAS" "$policy_name" "$POLICY_DIR/$policy_file"
-    printf 'Politique créée : %s\n' "$policy_name"
+    printf 'Politique synchronisée : %s\n' "$policy_name"
   else
-    printf 'Politique déjà présente : %s\n' "$policy_name"
+    printf 'Politique inchangée : %s\n' "$policy_name"
   fi
 }
 
@@ -100,11 +105,37 @@ ensure_user() {
   local access_key="$1"
   local secret_key="$2"
   if ! "${MC[@]}" admin user info "$MINIO_ALIAS" "$access_key" >/dev/null 2>&1; then
-    "${MC[@]}" admin user add "$MINIO_ALIAS" "$access_key" "$secret_key"
+    printf "%s\n%s\n" "$access_key" "$secret_key" | "${MC[@]}" admin user add "$MINIO_ALIAS"
     printf 'Utilisateur créé : %s\n' "$access_key"
   else
     printf 'Utilisateur déjà présent : %s\n' "$access_key"
   fi
+}
+
+ensure_backup_policy() {
+  local policy_name="$1"
+  local policy_file="$2"
+  local current desired
+  desired="$(jq -Sc 'walk(if type == "array" then sort else . end)' "$POLICY_DIR/$policy_file")"
+  current="$(mc_backup admin policy info --json backup "$policy_name" 2>/dev/null |
+    jq -Sc '.policyInfo.Policy | walk(if type == "array" then sort else . end)')" || current=""
+  if [[ "$current" != "$desired" ]]; then
+    mc_backup admin policy create backup "$policy_name" /dev/stdin <"$POLICY_DIR/$policy_file"
+    printf 'Politique de sauvegarde synchronisée : %s\n' "$policy_name"
+  else
+    printf 'Politique de sauvegarde inchangée : %s\n' "$policy_name"
+  fi
+}
+
+ensure_backup_user() {
+  local access_key="$1"
+  local secret_key="$2"
+  local policy_name="$3"
+  if ! mc_backup admin user info backup "$access_key" >/dev/null 2>&1; then
+    printf '%s\n%s\n' "$access_key" "$secret_key" | mc_backup admin user add backup
+    printf 'Utilisateur de sauvegarde créé : %s\n' "$access_key"
+  fi
+  mc_backup admin policy attach backup "$policy_name" --user "$access_key"
 }
 
 attach_policy_user() {
@@ -129,11 +160,24 @@ for bucket in documents media logs backups; do
   fi
   "${MC[@]}" anonymous set none "$MINIO_ALIAS/$bucket" >/dev/null
   "${MC[@]}" version enable "$MINIO_ALIAS/$bucket" >/dev/null
-  # Nettoyage des anciennes versions.
-  "${MC[@]}" ilm rule add "$MINIO_ALIAS/$bucket" \
-    --noncurrent-expire-days 30 \
-    --expire-delete-marker >/dev/null 2>&1 || \
-    printf 'Avertissement: règle ILM à vérifier pour %s (syntaxe mc variable selon version).\n' "$bucket" >&2
+  # Conserver les règles distinctes, dédupliquer les configurations identiques.
+  lifecycle="$("${MC[@]}" ilm rule ls --json "$MINIO_ALIAS/$bucket")" || {
+    jq -e '.error.cause.error.Code == "NoSuchLifecycleConfiguration"' <<<"$lifecycle" >/dev/null || exit 1
+    lifecycle='{"config":{"Rules":[]}}'
+  }
+  current_rules="$(jq -Sc '.config' <<<"$lifecycle")"
+  desired_rules="$(jq -Sc '
+    .config | .Rules |= unique_by(del(.ID)) |
+    if any(.Rules[]; (del(.ID) == {
+      Expiration:{ExpiredObjectDeleteMarker:true},
+      NoncurrentVersionExpiration:{NoncurrentDays:30},Status:"Enabled"}))
+    then . else .Rules += [{ID:"minvault-noncurrent-30d",
+      Expiration:{ExpiredObjectDeleteMarker:true},
+      NoncurrentVersionExpiration:{NoncurrentDays:30},Status:"Enabled"}] end
+  ' <<<"$lifecycle")"
+  if [[ "$current_rules" != "$desired_rules" ]]; then
+    printf '%s\n' "$desired_rules" | "${MC[@]}" ilm rule import "$MINIO_ALIAS/$bucket"
+  fi
   printf 'Bucket sécurisé et versionné : %s\n' "$bucket"
 done
 
@@ -175,18 +219,57 @@ done
 # restic n'y écrive quoi que ce soit.
 mc_backup_configure
 backup_buckets=(restic-repo)
+backup_mirror_buckets=()
 if [[ -z "${MIRROR_ENDPOINT:-}" || "${MIRROR_ENDPOINT}" == "http://minio-backup:9000" ]]; then
   for bucket in documents media logs; do
     backup_buckets+=("${MIRROR_BUCKET_PREFIX:-minvault}-${bucket}")
+    backup_mirror_buckets+=("${MIRROR_BUCKET_PREFIX:-minvault}-${bucket}")
   done
 else
   printf "MIRROR_ENDPOINT externe : chiffrement des buckets miroir à la charge de l’opérateur.\n"
 fi
 for bucket in "${backup_buckets[@]}"; do
-  mc_backup mb --ignore-existing "backup/$bucket" >/dev/null
+  if [[ " ${backup_mirror_buckets[*]} " == *" $bucket "* ]]; then
+    if ! mc_backup mb --ignore-existing --with-lock "backup/$bucket" >/dev/null; then
+      printf 'Erreur : impossible de créer le bucket miroir verrouillé %s\n' "$bucket" >&2
+      exit 1
+    fi
+  else
+    mc_backup mb --ignore-existing "backup/$bucket" >/dev/null
+    mc_backup version enable "backup/$bucket" >/dev/null
+  fi
+  mc_backup anonymous set none "backup/$bucket" >/dev/null
+  if [[ " ${backup_mirror_buckets[*]} " == *" $bucket "* ]]; then
+    if ! mc_backup retention set --default compliance "${BACKUP_RETENTION:-30d}" "backup/$bucket"; then
+      printf 'Erreur : %s existe sans Object Lock ; MinIO ne peut pas activer Object Lock après création. Choisir un nouveau MIRROR_BUCKET_PREFIX et migrer les données avant de retirer le bucket existant.\n' "$bucket" >&2
+      exit 1
+    fi
+  fi
+  lifecycle="$(mc_backup ilm rule ls --json "backup/$bucket")" || {
+    jq -e '.error.cause.error.Code == "NoSuchLifecycleConfiguration"' <<<"$lifecycle" >/dev/null || exit 1
+    lifecycle='{"config":{"Rules":[]}}'
+  }
+  current_rules="$(jq -Sc '.config' <<<"$lifecycle")"
+  desired_rules="$(jq -Sc '
+    .config | .Rules |= unique_by(del(.ID)) |
+    if any(.Rules[]; (del(.ID) == {
+      Expiration:{ExpiredObjectDeleteMarker:true},
+      NoncurrentVersionExpiration:{NoncurrentDays:30},Status:"Enabled"}))
+    then . else .Rules += [{ID:"minvault-noncurrent-30d",
+      Expiration:{ExpiredObjectDeleteMarker:true},
+      NoncurrentVersionExpiration:{NoncurrentDays:30},Status:"Enabled"}] end
+  ' <<<"$lifecycle")"
+  if [[ "$current_rules" != "$desired_rules" ]]; then
+    printf '%s\n' "$desired_rules" | mc_backup ilm rule import "backup/$bucket"
+  fi
   retry_encrypt_sse "backup/$bucket" mc_backup
   printf 'Chiffrement SSE-S3 par défaut : minio-backup/%s\n' "$bucket"
 done
+
+ensure_backup_policy backup-daily-write backup-daily-write.json
+ensure_backup_policy backup-retention backup-retention.json
+ensure_backup_user "$BACKUP_WRITE_USER" "$BACKUP_WRITE_SECRET" backup-daily-write
+ensure_backup_user "$BACKUP_PRUNE_USER" "$BACKUP_PRUNE_SECRET" backup-retention
 
 for account in "${account_names[@]}"; do
   account_prefix="ACCOUNT_${account//-/_}"

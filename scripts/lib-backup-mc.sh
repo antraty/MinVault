@@ -37,7 +37,7 @@ mc_backup() {
     --env BACKUP_MINIO_ROOT_PASSWORD \
     --volume "${binary}:/usr/local/bin/mc:ro" \
     "$BACKUP_MC_IMAGE" sh -c '
-      mc alias set backup "$BACKUP_MC_ENDPOINT" "$BACKUP_MINIO_ROOT_USER" "$BACKUP_MINIO_ROOT_PASSWORD" >/dev/null &&
+      printf "%s\n%s\n" "$BACKUP_MINIO_ROOT_USER" "$BACKUP_MINIO_ROOT_PASSWORD" | mc alias set backup "$BACKUP_MC_ENDPOINT" >/dev/null &&
       exec mc "$@"
     ' -- "$@"
 }
