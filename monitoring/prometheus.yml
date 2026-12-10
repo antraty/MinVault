@@ -54,5 +54,10 @@ scrape_configs:
   # Cette cible est UP uniquement lorsque le profil site-b est actif.
   - job_name: minio-site-b
     metrics_path: /minio/v2/metrics/cluster
-    static_configs:
-      - targets: ["minio-site-b:9000"]
+    # Site B is a Compose profile. DNS service discovery yields no target
+    # while the profile is disabled and discovers it automatically when the
+    # minio-site-b service is started.
+    dns_sd_configs:
+      - names: ["minio-site-b"]
+        type: A
+        port: 9000
