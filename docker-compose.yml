@@ -140,6 +140,25 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  site-b-targets:
+    image: alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
+    container_name: minvault-site-b-targets
+    restart: unless-stopped
+    command:
+      - /bin/sh
+      - -ec
+      - >-
+        while :; do
+        if nslookup minio-site-b >/dev/null 2>&1; then
+        printf '%s\n' '- targets: ["minio-site-b:9000"]' > /targets/site-b.yml;
+        else : > /targets/site-b.yml; fi; sleep 5; done
+    volumes:
+      - prometheus_site_b_targets:/targets
+    networks:
+      - minvault
+    security_opt:
+      - no-new-privileges:true
+
   audit-receiver:
     environment:
       MINIO_AUDIT_WEBHOOK_AUTH_TOKEN: ${MINIO_AUDIT_WEBHOOK_AUTH_TOKEN:-}
@@ -321,6 +340,7 @@ services:
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_site_b_targets:/etc/prometheus/targets:ro
       - prometheus_data:/prometheus
     networks:
       - minvault
@@ -441,6 +461,8 @@ volumes:
     name: minvault_backup_lock
   prometheus_data:
     name: minvault_prometheus_data
+  prometheus_site_b_targets:
+    name: minvault_prometheus_site_b_targets
   grafana_data:
     name: minvault_grafana_data
   alertmanager_data:
