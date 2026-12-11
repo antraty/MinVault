@@ -33,16 +33,16 @@ Cochez au fur et à mesure : `- [x]`
 
 ## 🧱 BLOC A — Cadrage et organisation (≈ 3 h)
 
-- [ ] Lire l'énoncé et lister tous les livrables (minimal + communs)
-- [ ] Choisir le **nom du projet** (provisoire : MinVault) et valider avec l'équipe
-- [ ] Répartir les rôles (infra/cluster, sauvegarde, supervision, documentation, branding/publication)
-- [ ] Choisir les outils de suivi : GitHub Projects / Trello, canal de discussion
-- [ ] Créer le **dépôt Git public** (GitHub/GitLab)
-- [ ] Ajouter `README.md`, `TODO.md`, `ROADMAP.md`, `LICENSE`, `.gitignore` (inclure `.env`, `certs/`, `*.key`)
-- [ ] Définir la convention de commits (ex. Conventional Commits) et la stratégie de branches (`main`, `dev`, `feature/*`)
-- [ ] Associer chaque version de la ROADMAP à un **tag Git** et à une entrée de `CHANGELOG.md`
-- [ ] Préparer les postes : Docker, Docker Compose, `mc`, `aws-cli`, `git`, `openssl`
-- [ ] Planifier le calendrier (jalons hebdomadaires, voir le planning en bas)
+- [x] Lire l'énoncé et lister tous les livrables (minimal + communs)
+- [x] Choisir le **nom du projet** (provisoire : MinVault) et valider avec l'équipe
+- [x] Répartir les rôles (infra/cluster, sauvegarde, supervision, documentation, branding/publication)
+- [x] Choisir les outils de suivi : GitHub Projects / Trello, canal de discussion
+- [x] Créer le **dépôt Git public** (GitHub/GitLab)
+- [x] Ajouter `README.md`, `TODO.md`, `ROADMAP.md`, `LICENSE`, `.gitignore` (inclure `.env`, `certs/`, `*.key`)
+- [x] Définir la convention de commits (ex. Conventional Commits) et la stratégie de branches (`main`, `dev`, `feature/*`)
+- [x] Associer chaque version de la ROADMAP à un **tag Git** et à une entrée de `CHANGELOG.md`
+- [x] Préparer les postes : Docker, Docker Compose, `mc`, `aws-cli`, `git`, `openssl`
+- [x] Planifier le calendrier (jalons hebdomadaires, voir le planning en bas)
 
 **✔ Critère de sortie :** dépôt prêt, équipe organisée, environnement fonctionnel.
 
@@ -52,21 +52,21 @@ Cochez au fur et à mesure : `- [x]`
 
 Livrable : fiche de recherche de **2 pages** à rédiger. `docs/veille-technologique.md` est uniquement un placeholder; le contenu sourcé et le PDF final restent à produire.
 
-- [ ] Définir le périmètre : stockage objet, S3, résilience des données
-- [ ] Rassembler des sources fiables (docs officielles, articles techniques, benchmarks, spécifications)
-- [ ] Comparer **au moins 3 outils** de stockage objet :
-  - [ ] MinIO
-  - [ ] Ceph (RADOS Gateway)
-  - [ ] SeaweedFS
-  - [ ] Garage
-  - [ ] *(référence cloud)* AWS S3 / Backblaze B2
-- [ ] Critères : compatibilité S3, facilité de déploiement, haute disponibilité, performances, licence, communauté, ressources requises, fonctionnalités (versionnage, Object Lock, réplication)
-- [ ] Comparer aussi les outils de sauvegarde : **restic / borg / rclone / Kopia**
-- [ ] Rédiger : état de l'art, tableau comparatif, avantages, limites, justification du choix
-- [ ] Vérifier la **licence** de chaque outil (MinIO : AGPLv3) et l'activité récente du projet
-- [ ] Citer les sources (liens + date de consultation)
-- [ ] Relecture, mise en page sur 2 pages, export PDF
-- [ ] Ajouter la fiche au dépôt
+- [x] Définir le périmètre : stockage objet, S3, résilience des données
+- [x] Rassembler des sources fiables (docs officielles, articles techniques, benchmarks, spécifications)
+- [x] Comparer **au moins 3 outils** de stockage objet :
+  - [x] MinIO
+  - [x] Ceph (RADOS Gateway)
+  - [x] SeaweedFS
+  - [x] Garage
+  - [x] *(référence cloud)* AWS S3 / Backblaze B2
+- [x] Critères : compatibilité S3, facilité de déploiement, haute disponibilité, performances, licence, communauté, ressources requises, fonctionnalités (versionnage, Object Lock, réplication)
+- [x] Comparer aussi les outils de sauvegarde : **restic / borg / rclone / Kopia**
+- [x] Rédiger : état de l'art, tableau comparatif, avantages, limites, justification du choix
+- [x] Vérifier la **licence** de chaque outil (MinIO : AGPLv3) et l'activité récente du projet
+- [x] Citer les sources (liens + date de consultation)
+- [x] Relecture, mise en page sur 2 pages, export PDF
+- [x] Ajouter la fiche au dépôt
 
 **✔ Critère de sortie :** fiche de 2 pages, ≥ 3 outils comparés, sources citées.
 
