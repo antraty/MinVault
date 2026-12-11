@@ -660,8 +660,8 @@ Le portail applicatif **FastAPI** (v1.3, exposé uniquement en HTTPS sur `https:
 | **Participation communautaire** | Contribution externe (réponse Stack Overflow, issue/PR utile, meetup, atelier) | Réponse préparée localement, non publiée ; contribution externe à réaliser |
 
 **Liens :**
-- 🎬 Vidéo de démo (3 min 56 s, voix off française) : [`docs/video/minvault-demo.mp4`](docs/video/minvault-demo.mp4) — cluster, portail `/ui`, console MinIO, Grafana et test de sauvegarde/restauration
-- 🎬 Tutoriel court (1 min, voix off française) : [`docs/video/minvault-tutoriel.mp4`](docs/video/minvault-tutoriel.mp4) — le mécanisme de MinVault en résumé
+- 🎬 Vidéo de démo (2 min 56 s, voix off française) : [`docs/video/minvault-demo.mp4`](docs/video/minvault-demo.mp4) — portail, buckets, sécurité, console MinIO, Grafana et test de sauvegarde/restauration
+- 🎬 Tutoriel (3 min 41 s, voix off française) : [`docs/video/minvault-tutoriel.mp4`](docs/video/minvault-tutoriel.mp4) — présentation globale : objectifs, architecture, parcours d'un fichier et limites
 - 📝 Article/tutoriel (brouillon local, à publier) : [`docs/article-minvault.md`](docs/article-minvault.md)
 - 🤝 Réponse communautaire préparée, non publiée : [`docs/contribution-communautaire.md`](docs/contribution-communautaire.md).
 
