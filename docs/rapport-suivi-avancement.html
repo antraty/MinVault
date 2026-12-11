@@ -4,58 +4,100 @@
 <meta charset="utf-8">
 <title>Rapport de suivi et d'avancement — MinVault</title>
 <style>
-@page { size: A4; margin: 18mm 20mm; }
+@page { size: A4; margin: 16mm 18mm 17mm; }
 * { box-sizing: border-box; }
-body { font: 13pt/1.75 "Z003", cursive; color: #000; margin: 0; }
-h1 { font-size: 25pt; font-weight: normal; margin: 0 0 5mm; }
-h2 { font-size: 17pt; font-weight: normal; margin: 0 0 4mm; }
-h3 { font-size: 14pt; font-weight: normal; margin: 5mm 0 1mm; }
+body { font: 10.5pt/1.5 Arial, Helvetica, sans-serif; color: #000; margin: 0; }
+h1 { font-size: 24pt; line-height: 1.15; margin: 2mm 0; font-weight: 600; }
+h2 { font-size: 15pt; margin: 0 0 3mm; padding-bottom: 1.5mm; border-bottom: 1px solid #000; font-weight: 600; }
+h3 { font-size: 11pt; margin: 4mm 0 1mm; font-weight: 600; }
 p { margin: 2mm 0 3mm; }
-ol { margin: 1mm 0 4mm; padding-left: 8mm; }
-li { margin: 2mm 0; }
-.cover { padding-top: 12mm; }
-.subtitle { font-size: 15pt; }
-.meta { margin: 7mm 0; }
-.page { break-before: page; }
-.small { font-size: 10pt; }
+ol { margin: 1mm 0 4mm; padding-left: 7mm; }
+li { margin: 1.5mm 0; }
+.masthead { border-bottom: 2px solid #000; padding-bottom: 3mm; margin-bottom: 6mm; }
+.kicker { font-size: 9pt; letter-spacing: .4px; text-transform: uppercase; }
+.subtitle { font-size: 12pt; margin-top: 2mm; }
+.meta { margin-top: 4mm; font-size: 9.5pt; }
+.page-break { break-before: page; }
+.small { font-size: 9pt; }
+table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-size: 9.5pt; }
+th, td { border: 1px solid #555; padding: 2mm 2.5mm; text-align: left; vertical-align: top; }
+th { background: #e8e8e8; font-weight: 600; }
+tr { break-inside: avoid; }
+.team th, .team td { padding: 1mm 2mm; font-size: 9pt; }
+.status { white-space: nowrap; }
 a { color: #000; text-decoration: underline; }
 </style>
 </head>
 <body>
-<section class="cover">
-  <h1>Rapport d'avancement</h1>
-  <div class="subtitle">Projet MinVault</div>
-  <div class="meta">10 décembre 2026</div>
-  <p>J'ai commencé par mettre en place le stockage objet avec MinIO. J'ai organisé le cluster, les buckets et les accès, puis j'ai ajouté le proxy HTTPS pour accéder aux services.</p>
-  <p>Ensuite, j'ai travaillé sur la sauvegarde avec rclone et restic. J'ai ajouté le versionnage et un scénario de restauration pour vérifier que les données peuvent être récupérées.</p>
+<section class="masthead">
+  <div class="kicker">Projet L2 · Cloud / DevOps</div>
+  <h1>Rapport de suivi et d'avancement</h1>
+  <div class="subtitle">MinVault — stockage objet compatible S3</div>
+  <div class="meta"><b>Date :</b> 11 décembre 2026 &nbsp; | &nbsp; <b>Version présentée :</b> 1.3</div>
 </section>
 
-<section class="page">
-  <h2>Avancement des étapes</h2>
-  <ol>
-    <li><b>Stockage :</b> j'ai déployé MinIO en quatre nœuds et séparé les données dans plusieurs buckets.</li>
-    <li><b>Accès :</b> j'ai configuré les comptes et les droits d'accès, puis j'ai ajouté HTTPS avec Nginx.</li>
-    <li><b>Sauvegarde :</b> j'ai préparé la copie des données avec rclone et les snapshots restic. J'ai aussi prévu un test de restauration.</li>
-    <li><b>Surveillance :</b> j'ai ajouté Prometheus et Grafana pour suivre l'état du stockage et des sauvegardes.</li>
-    <li><b>Sécurité :</b> j'ai ajouté le chiffrement, le journal d'audit, la rotation de certains identifiants et des contrôles sur les sauvegardes.</li>
-    <li><b>Portail :</b> j'ai développé une API et une interface web pour envoyer des fichiers, voir les versions et restaurer un fichier.</li>
-    <li><b>Présentation :</b> j'ai préparé la fiche de veille, le logo, la bannière et la mini-charte. La vidéo de démonstration dure 3 minutes 56 secondes.</li>
-  </ol>
-  <p>J'ai aussi rédigé un brouillon d'article et une réponse technique sur l'utilisation de rclone et restic avec MinIO.</p>
-  <p>La réponse est enregistrée dans <code>docs/contribution-communautaire.md</code>. Je ne l'ai pas encore publiée sur un forum.</p>
+<section>
+  <h2>1. Synthèse</h2>
+  <p>MinVault met en place un stockage objet auto-hébergé autour de MinIO. Le projet réunit la gestion des accès, la protection des données, la supervision et un portail web. La version actuelle comprend également des fonctions de chiffrement, d'audit, de réplication et de restauration.</p>
+  <p>Le socle technique et les principaux supports de présentation sont réalisés. La fiche de veille, le logo, la bannière, la mini-charte, le schéma d'architecture et la vidéo sont disponibles dans le dépôt. L'article reste à publier. Une réponse technique a été préparée pour la communauté, mais n'a pas encore été publiée.</p>
 </section>
 
-<section class="page">
-  <h2>Ce qu'il me reste à faire</h2>
+<section>
+  <h2>2. Avancement du projet</h2>
+  <table>
+    <thead><tr><th>Étape</th><th>Travaux réalisés</th><th>État</th></tr></thead>
+    <tbody>
+      <tr><td>Stockage et accès</td><td>Cluster MinIO à quatre nœuds, buckets, politiques d'accès et accès HTTPS avec Nginx.</td><td class="status">Réalisé</td></tr>
+      <tr><td>Sauvegarde et reprise</td><td>Chaîne rclone/restic, versionnage, rétention, miroir et procédure de restauration avec vérification d'intégrité.</td><td class="status">Réalisé</td></tr>
+      <tr><td>Sécurité</td><td>Chiffrement SSE-S3, journal d'audit, rotation des comptes de service et protection des sauvegardes.</td><td class="status">Réalisé</td></tr>
+      <tr><td>Supervision</td><td>Métriques Prometheus, tableaux de bord Grafana et alertes sur l'état du stockage et des sauvegardes.</td><td class="status">Réalisé</td></tr>
+      <tr><td>Portail web</td><td>API FastAPI et interface de gestion des fichiers, des versions et de la restauration.</td><td class="status">Réalisé</td></tr>
+      <tr><td>Documentation</td><td>README, fiche de veille de deux pages, mini-charte graphique et rapport d'avancement.</td><td class="status">Réalisé</td></tr>
+      <tr><td>Démonstration</td><td>Vidéo présentant les services et le parcours de sauvegarde/restauration. Durée actuelle : 3 min 56 s.</td><td class="status">Disponible</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="page-break">
+  <h2>3. Livrables et publications</h2>
+  <table>
+    <thead><tr><th>Livrable</th><th>Emplacement</th><th>État</th></tr></thead>
+    <tbody>
+      <tr><td>Documentation et identité</td><td>Fiche PDF, <code>docs/branding/</code>, <code>docs/architecture.png</code>, <code>LICENSE</code></td><td>Disponibles ; fiche de 2 pages</td></tr>
+      <tr><td>Vidéo de démonstration</td><td><code>docs/video/minvault-demo.mp4</code></td><td>Disponible, 3 min 56 s</td></tr>
+      <tr><td>Article</td><td><code>docs/article-minvault.md</code></td><td>Brouillon à publier</td></tr>
+      <tr><td>Réponse communautaire</td><td><code>docs/contribution-communautaire.md</code></td><td>Préparée localement, non publiée</td></tr>
+      <tr><td>Dépôt</td><td><code>github.com/antraty/MinVault</code></td><td>Public ; licence MIT</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>4. Limites et points de vigilance</h2>
+  <p>Le déploiement de développement utilise un seul hôte ; une copie de sauvegarde sur cette machine ne protège pas contre sa perte. Les certificats auto-signés conviennent aux essais locaux, pas à une mise en production. Le chiffrement SSE-S3 repose sur une clé maître statique dont la gestion et la rotation restent à améliorer.</p>
+</section>
+
+<section>
+  <h2>5. Suite du travail</h2>
   <ol>
-    <li>Publier l'article et ajouter son lien dans le README.</li>
-    <li>Ajouter le schéma d'architecture au dépôt Git.</li>
-    <li>Publier la réponse que j'ai préparée et ajouter son lien dans le README. Pour l'instant, elle reste un brouillon local.</li>
-    <li>Faire une dernière vérification de la démonstration et de la restauration avant la remise.</li>
+    <li>Publier l'article et la réponse préparée, puis ajouter les liens au README.</li>
+    <li>Vérifier la démonstration et la restauration avant la remise.</li>
+    <li>Utiliser une cible hors hôte pour démontrer une reprise après la perte du site.</li>
   </ol>
-  <h2>Mon équipe</h2>
-  <p>ANTRATIA coordonne le projet. RAJAONARINALALA Amboaranajoro Eddie Mickael s'occupe du développement, du serveur S3, de l'API et des tests. RATOVOHARISON Aroniaina Fortunat travaille sur l'infrastructure, le déploiement et les sauvegardes. ANDRIANAVALONA Ango Valintsafidy travaille sur la sécurité. RAJAONAH Tendrilalaina Herimino prépare la documentation et la communication.</p>
-  <p>Le projet fonctionne sur une seule machine de développement. La copie de sauvegarde qui tourne sur cette même machine ne protège pas contre la perte de l'hôte entier.</p>
+</section>
+
+<section>
+  <h2>6. Équipe</h2>
+  <table class="team">
+    <thead><tr><th>Membre</th><th>Rôle et activités</th></tr></thead>
+    <tbody>
+      <tr><td>ANTRATIA</td><td>Chef de projet : planning, coordination, suivi et échanges.</td></tr>
+      <tr><td>RAJAONARINALALA Amboaranajoro Eddie Mickael</td><td>Développement : serveur S3, API et tests.</td></tr>
+      <tr><td>RATOVOHARISON Aroniaina Fortunat</td><td>Infrastructure et DevOps : Docker Compose, déploiement, sauvegardes et monitoring.</td></tr>
+      <tr><td>ANDRIANAVALONA Ango Valintsafidy</td><td>Sécurité : IAM, chiffrement et gestion des secrets.</td></tr>
+      <tr><td>RAJAONAH Tendrilalaina Herimino</td><td>Communication et documentation : README, veille, article et vidéo.</td></tr>
+    </tbody>
+  </table>
 </section>
 </body>
 </html>
